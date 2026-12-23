@@ -182,48 +182,19 @@ namespace EcoGuard.Engine
 
             HaritaCografyasiOlustur();
             MisyonlariHazirla();
-            GunlugeYaz(string.Format("Hoş geldiniz Başkan {0}! 20x20 {1} ({2}) hazır. Sağ tık sürükleyerek yol döşeyebilirsiniz.",
-                baskanAdi, sehirAdi, HaritaTipiAdi));
+            GunlugeYaz(string.Format("Hoş geldiniz Başkan {0}! {1}x{2} {3} ({4}) hazır. Sağ tık sürükleyerek yol döşeyebilirsiniz.",
+                baskanAdi, Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN, sehirAdi, HaritaTipiAdi));
             MetrikleriGuncelle(true);
         }
 
         private void HaritaCografyasiOlustur()
         {
-            HaritaTohmu = rnd.Next(1, 999999);
+            // Tek, sabit ve tamamen karasal harita
+            HaritaTohmu = 424242;
             KuzeyDenizMi = false;
             GuneyDenizMi = false;
             BatiDenizMi = false;
             DoguDenizMi = false;
-
-            // 0: Tamamen karasal (%35), 1: Tek kıyı (%25), 2: İki tarafı deniz (%25), 3: Üç tarafı deniz (%15)
-            int zar = rnd.Next(100);
-            int denizSayisi;
-            if (zar < 35) denizSayisi = 0;
-            else if (zar < 60) denizSayisi = 1;
-            else if (zar < 85) denizSayisi = 2;
-            else denizSayisi = 3;
-
-            if (denizSayisi == 1)
-            {
-                DenizKenariAta(rnd.Next(4), true);
-            }
-            else if (denizSayisi == 2)
-            {
-                // Her zaman bitişik 2 kenar (geniş doğal körfez / yarımada köşesi — asla ince şerit oluşmaz)
-                int ilk = rnd.Next(4);
-                int ikinci = (ilk + (rnd.Next(2) == 0 ? 1 : 3)) % 4;
-                DenizKenariAta(ilk, true);
-                DenizKenariAta(ikinci, true);
-            }
-            else if (denizSayisi == 3)
-            {
-                // 3 tarafı deniz, 1 tarafı anakaraya bağlı yarımada
-                int karaKenar = rnd.Next(4);
-                for (int i = 0; i < 4; i++)
-                {
-                    if (i != karaKenar) DenizKenariAta(i, true);
-                }
-            }
         }
 
         private void DenizKenariAta(int indeks, bool denizMi)
@@ -250,60 +221,63 @@ namespace EcoGuard.Engine
             hazine.ParaYatir(16000);
             SebekeSeviyesi = 3;
 
-            // Çift Şeritli Ana Bulvar
+            int o = (Sabitler.HARITA_SATIR - 20) / 2;
+
+            // Çift Şeritli Ana Bulvar (haritanın tam merkezinde)
             for (int i = 4; i <= 16; i++)
             {
-                araziHaritasi[10, i] = AraziTipi.CiftSeritliYol;
-                araziHaritasi[i, 10] = AraziTipi.CiftSeritliYol;
+                araziHaritasi[10 + o, i + o] = AraziTipi.CiftSeritliYol;
+                araziHaritasi[i + o, 10 + o] = AraziTipi.CiftSeritliYol;
             }
-            for (int r = 16; r <= 19; r++)
+            // Deniz yoksa güney ana bulvarını merkeze uyumlu uzat
+            for (int r = 17 + o; r <= 19 + o; r++)
             {
-                araziHaritasi[r, 10] = AraziTipi.CiftSeritliYol;
+                araziHaritasi[r, 10 + o] = AraziTipi.CiftSeritliYol;
             }
 
             // Tek Şeritli Mahalle Sokakları
             for (int i = 6; i <= 14; i++)
             {
-                if (araziHaritasi[6, i] == AraziTipi.DogalYesilAlan) araziHaritasi[6, i] = AraziTipi.TekSeritliYol;
-                if (araziHaritasi[14, i] == AraziTipi.DogalYesilAlan) araziHaritasi[14, i] = AraziTipi.TekSeritliYol;
-                if (araziHaritasi[i, 6] == AraziTipi.DogalYesilAlan) araziHaritasi[i, 6] = AraziTipi.TekSeritliYol;
-                if (araziHaritasi[i, 14] == AraziTipi.DogalYesilAlan) araziHaritasi[i, 14] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[6 + o, i + o] == AraziTipi.DogalYesilAlan) araziHaritasi[6 + o, i + o] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[14 + o, i + o] == AraziTipi.DogalYesilAlan) araziHaritasi[14 + o, i + o] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[i + o, 6 + o] == AraziTipi.DogalYesilAlan) araziHaritasi[i + o, 6 + o] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[i + o, 14 + o] == AraziTipi.DogalYesilAlan) araziHaritasi[i + o, 14 + o] = AraziTipi.TekSeritliYol;
             }
 
             // Çok Katlı Apartmanlar
-            EkoApartman kule1 = new EkoApartman(7, 11);
+            EkoApartman kule1 = new EkoApartman(7 + o, 11 + o);
             YapiInsaEt(kule1, true);
             kule1.SeviyeAtla();
             kule1.SeviyeAtla();
 
-            EkoApartman kule2 = new EkoApartman(7, 12);
+            EkoApartman kule2 = new EkoApartman(7 + o, 12 + o);
             YapiInsaEt(kule2, true);
             kule2.SeviyeAtla();
 
-            EkoApartman kule3 = new EkoApartman(8, 12);
+            EkoApartman kule3 = new EkoApartman(8 + o, 12 + o);
             YapiInsaEt(kule3, true);
 
             // Tek Katlı Müstakil Ev Mahallesi
-            YapiInsaEt(new MustakilEv(7, 7), true);
-            YapiInsaEt(new MustakilEv(7, 8), true);
-            YapiInsaEt(new MustakilEv(8, 7), true);
-            YapiInsaEt(new MustakilEv(8, 8), true);
+            YapiInsaEt(new MustakilEv(7 + o, 7 + o), true);
+            YapiInsaEt(new MustakilEv(7 + o, 8 + o), true);
+            YapiInsaEt(new MustakilEv(8 + o, 7 + o), true);
+            YapiInsaEt(new MustakilEv(8 + o, 8 + o), true);
 
             // Okul & Sağlık Kompleksi
-            SaglikVeEgitimMerkezi hastane = new SaglikVeEgitimMerkezi(11, 7);
+            SaglikVeEgitimMerkezi hastane = new SaglikVeEgitimMerkezi(11 + o, 7 + o);
             YapiInsaEt(hastane, true);
 
             // Sosyal Yaşam Parkları
-            YapiInsaEt(new SehirParki(11, 11), true);
-            YapiInsaEt(new SehirParki(11, 12), true);
-            YapiInsaEt(new SehirParki(12, 11), true);
+            YapiInsaEt(new SehirParki(11 + o, 11 + o), true);
+            YapiInsaEt(new SehirParki(11 + o, 12 + o), true);
+            YapiInsaEt(new SehirParki(12 + o, 11 + o), true);
 
             // Hizmet, Fabrika, Polis Merkezi, İtfaiye Merkezi ve Askeri Komutanlık
-            YapiInsaEt(new GeriDonusumMerkezi(12, 8), true);
-            YapiInsaEt(new SanayiTesisi(13, 13), true);
-            YapiInsaEt(new PolisMerkezi(9, 9), true);
-            YapiInsaEt(new ItfaiyeMerkezi(9, 11), true);
-            YapiInsaEt(new AskeriKomutanlik(12, 12), true);
+            YapiInsaEt(new GeriDonusumMerkezi(12 + o, 8 + o), true);
+            YapiInsaEt(new SanayiTesisi(13 + o, 13 + o), true);
+            YapiInsaEt(new PolisMerkezi(9 + o, 9 + o), true);
+            YapiInsaEt(new ItfaiyeMerkezi(9 + o, 11 + o), true);
+            YapiInsaEt(new AskeriKomutanlik(12 + o, 12 + o), true);
 
             FiloAraciEkle(new ElektrikliOtobus("EcoBus-01"));
             FiloAraciEkle(new OtonomGuvenlikDronu("GuardDrone-X1"));
@@ -1579,7 +1553,8 @@ namespace EcoGuard.Engine
             else
             {
                 KaynakUyariSeviyesi = 0;
-                AnlikKaynakBildirimi = "ŞEBEKE STABİL: Güneş, elektrik ve su akışı 20x20 adadaki tüm binalar için dengeli.";
+                AnlikKaynakBildirimi = string.Format("ŞEBEKE STABİL: Güneş, elektrik ve su akışı {0}x{1} bölgedeki tüm binalar için dengeli.",
+                    Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN);
             }
 
             BelediyeBaskani.SehirEkoEndeksi endeks = EkoEndeksOlustur();
@@ -1895,12 +1870,12 @@ namespace EcoGuard.Engine
                 }
                 else if (motor != null && p[0] == "COGRAFYA" && p.Length >= 6)
                 {
-                    int yuklenenTohum;
-                    if (int.TryParse(p[1], out yuklenenTohum)) motor.HaritaTohmu = yuklenenTohum;
-                    motor.KuzeyDenizMi = (p[2] == "1");
-                    motor.GuneyDenizMi = (p[3] == "1");
-                    motor.BatiDenizMi = (p[4] == "1");
-                    motor.DoguDenizMi = (p[5] == "1");
+                    // Tek tamamen karasal harita modu aktif
+                    motor.HaritaTohmu = 424242;
+                    motor.KuzeyDenizMi = false;
+                    motor.GuneyDenizMi = false;
+                    motor.BatiDenizMi = false;
+                    motor.DoguDenizMi = false;
                 }
                 else if (motor != null && p[0] == "ARAZI" && p.Length >= 4)
                 {
