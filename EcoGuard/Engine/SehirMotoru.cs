@@ -267,6 +267,28 @@ namespace EcoGuard.Engine
         /// 2) Sahadaki polis ve itfaiye araçlarını ilerletir.
         /// 3) İtfaiye yoksa yanan binalara hafif hasar uygular; bekleyen yangın varsa boşalan itfaiyeyi sevk eder.
         /// </summary>
+        /// <summary>
+        /// Polis ve İtfaiye görev araçlarının hareketini ve yangın söndürme adımını gerçek deltaTime (saniye) ile günceller.
+        /// </summary>
+        public bool GorevAraclariniGuncelle(float deltaTime)
+        {
+            bool durumDegisti = false;
+            foreach (GorevAraci arac in gorevAraclari)
+            {
+                bool yanginSondu;
+                Yapi sonenBina;
+                arac.AdimGuncelle(deltaTime, out yanginSondu, out sonenBina);
+                if (yanginSondu && sonenBina != null)
+                {
+                    MutlulukDegistir(2.0);
+                    GunlugeYaz(string.Format("[YANGIN SÖNDÜRÜLDÜ] İtfaiye ekibi {0} ({1}) yangınını söndürdü, merkeze dönüyor!",
+                        sonenBina.Ad, sonenBina.Kod));
+                    durumDegisti = true;
+                }
+            }
+            return durumDegisti;
+        }
+
         public bool AracVeAcilDurumlariGuncelle(int animasyonAdimi)
         {
             bool durumDegisti = false;
@@ -306,20 +328,7 @@ namespace EcoGuard.Engine
                 }
             }
 
-            // 2) Görev araçlarını güncelle
-            foreach (GorevAraci arac in gorevAraclari)
-            {
-                bool yanginSondu;
-                Yapi sonenBina;
-                arac.AdimGuncelle(out yanginSondu, out sonenBina);
-                if (yanginSondu && sonenBina != null)
-                {
-                    MutlulukDegistir(2.0);
-                    GunlugeYaz(string.Format("[YANGIN SÖNDÜRÜLDÜ] İtfaiye ekibi {0} ({1}) yangınını söndürdü, merkeze dönüyor!",
-                        sonenBina.Ad, sonenBina.Kod));
-                    durumDegisti = true;
-                }
-            }
+            // 2) Görev araçlarını güncelleme işlemi artık gerçek deltaTime ile GorevAraclariniGuncelle(dt) içinde yapılır.
 
             // 3) Aktif yangın kontrolü: Boşta itfaiye varsa müdahale edilmeyen yangına yönlendir; yoksa yavaş hasar
             if (animasyonAdimi % 15 == 0)

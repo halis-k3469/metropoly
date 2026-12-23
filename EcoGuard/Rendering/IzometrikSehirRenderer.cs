@@ -905,7 +905,7 @@ namespace EcoGuard.Rendering
             g.FillEllipse(Brushes.Black, t4.X - tr, t4.Y - tr, tr * 2, tr * 2);
         }
 
-        private void SivilAracIlerlet(SivilArac arac, SehirMotoru motor)
+        private void SivilAracIlerlet(SivilArac arac, SehirMotoru motor, float deltaTime)
         {
             if (!motor.YolVarMi(arac.Satir, arac.Sutun))
             {
@@ -913,7 +913,8 @@ namespace EcoGuard.Rendering
                 return;
             }
 
-            arac.Ilerleme += arac.Hiz;
+            // Saniye başına karo hızı (eski 90ms tick başına 0.048..0.074 -> ~0.53..0.82 birim/sn)
+            arac.Ilerleme += arac.Hiz * deltaTime;
             if (arac.Ilerleme < 1.0f) return;
 
             int eskiR = arac.Satir;
@@ -1044,20 +1045,20 @@ namespace EcoGuard.Rendering
                 yeni.OncekiSatir = p.X;
                 yeni.OncekiSutun = p.Y;
                 yeni.Ilerleme = (float)trafikRnd.NextDouble() * 0.8f;
-                yeni.Hiz = 0.048f + (float)trafikRnd.NextDouble() * 0.026f;
+                yeni.Hiz = (0.048f + (float)trafikRnd.NextDouble() * 0.026f) / 0.090f;
                 yeni.Tip = tipler[trafikRnd.Next(tipler.Length)];
                 sivilAraclar.Add(yeni);
             }
         }
 
-        public void SivilTrafigiGuncelle(SehirMotoru motor)
+        public void SivilTrafigiGuncelle(SehirMotoru motor, float deltaTime = 0.090f)
         {
-            if (motor == null) return;
+            if (motor == null || deltaTime <= 0f) return;
             SivilTrafigiSenkronizeEt(motor, Sabitler.HARITA_SATIR);
 
             foreach (SivilArac arac in sivilAraclar)
             {
-                SivilAracIlerlet(arac, motor);
+                SivilAracIlerlet(arac, motor, deltaTime);
             }
         }
 

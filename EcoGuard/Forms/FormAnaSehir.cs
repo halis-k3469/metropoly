@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
@@ -43,6 +44,11 @@ namespace EcoGuard.Forms
         private Point sagIlkKonum;
         private int yolBaslangicSatir;
         private int yolBaslangicSutun;
+
+        // Gerçek geçen süreye (deltaTime) göre akıcı araç hareketi ve 90ms sabit mantık biriktiricisi
+        private readonly Stopwatch animStopwatch = Stopwatch.StartNew();
+        private double sonAnimSn;
+        private double sabitTickBirikim;
         private int yolKilitEkseni; // 0 = kilitli değil, 1 = yatay (satır sabit), 2 = dikey (sütun sabit)
         private int sonYolSatir;
         private int sonYolSutun;
@@ -434,18 +440,36 @@ namespace EcoGuard.Forms
 
         private void tmrAnimasyon_Tick(object sender, EventArgs e)
         {
-            renderer.AnimasyonIlerlet();
-            renderer.SivilTrafigiGuncelle(motor);
+            double simdiSn = animStopwatch.Elapsed.TotalSeconds;
+            double dt = simdiSn - sonAnimSn;
+            sonAnimSn = simdiSn;
+            // Pencere sürükleme / duraklama sonrası sıçramayı önlemek için üst sınır
+            if (dt <= 0.0 || dt > 0.10) dt = 0.030;
+            float fdt = (float)dt;
 
-            // Polis (1 dk yetki sınırı devriyesi) ve İtfaiye (yangın müdahalesi) araç yapay zekâsı
-            bool aracDurumDegisti = motor.AracVeAcilDurumlariGuncelle(renderer.AnimasyonAdimi);
+            // Araç hareketleri her karede (~33 FPS) gerçek deltaTime ile akıcı ilerler
+            renderer.SivilTrafigiGuncelle(motor, fdt);
+            bool aracDurumDegisti = motor.GorevAraclariniGuncelle(fdt);
+
+            // Eski 90ms bazlı sayaç ve çevre animasyonları (polis devriye, yıkıntı yeşermesi, dalga/alev hızı) aynı hızda kalır
+            sabitTickBirikim += dt;
+            while (sabitTickBirikim >= 0.090)
+            {
+                sabitTickBirikim -= 0.090;
+                renderer.AnimasyonIlerlet();
+                if (motor.AracVeAcilDurumlariGuncelle(renderer.AnimasyonAdimi))
+                {
+                    aracDurumDegisti = true;
+                }
+            }
+
             if (aracDurumDegisti)
             {
                 ArayuzuGuncelle();
             }
 
             bool tamamlananOldu;
-            bool insaatAktif = motor.InsaatlariGuncelle(3.6, out tamamlananOldu);
+            bool insaatAktif = motor.InsaatlariGuncelle(40.0 * dt, out tamamlananOldu);
             if (tamamlananOldu)
             {
                 ArayuzuGuncelle();

@@ -94,15 +94,17 @@ namespace EcoGuard.Models.Araclar
         }
 
         /// <summary>
-        /// Her animasyon adımında (90ms) aracın hareketini, yangın söndürme duraklamasını ve merkeze dönüşünü günceller.
+        /// Her animasyon adımında aracın hareketini, yangın söndürme duraklamasını ve merkeze dönüşünü
+        /// gerçek geçen süreye (deltaTime, saniye) göre günceller.
         /// Yangın söndürüldüğü anda bildirim mesajı üretmek için yanginSondu = true döner.
         /// </summary>
-        public void AdimGuncelle(out bool yanginSondu, out Yapi sonenBina)
+        public void AdimGuncelle(float deltaTime, out bool yanginSondu, out Yapi sonenBina)
         {
             yanginSondu = false;
             sonenBina = null;
 
             if (Durum == GorevAraciDurumu.MerkezdeBekliyor) return;
+            if (deltaTime <= 0f) return;
 
             // İtfaiye aracı yanan evin yanına ulaştıysa yangın sönene kadar orada duraklar!
             if (Durum == GorevAraciDurumu.YanginSonduruyor)
@@ -113,11 +115,11 @@ namespace EcoGuard.Models.Araclar
                     return;
                 }
 
-                // Evin yönüne dönük durarak basınçlı su sıkar (~4 saniyede söndürür)
+                // Evin yönüne dönük durarak basınçlı su sıkar (~3.75 saniyede söndürür; 90ms'de 2.4 -> ~26.7/sn)
                 BaktigiSatirYonu = HedefYananBina.Satir - AnlikSatir;
                 BaktigiSutunYonu = HedefYananBina.Sutun - AnlikSutun;
 
-                if (HedefYananBina.YanginSondurAdimi(2.4))
+                if (HedefYananBina.YanginSondurAdimi(26.67 * deltaTime))
                 {
                     yanginSondu = true;
                     sonenBina = HedefYananBina;
@@ -144,8 +146,9 @@ namespace EcoGuard.Models.Araclar
                 return;
             }
 
-            float hiz = (Tip == GorevAraciTipi.ItfaiyeKamyonu) ? 0.28f : 0.20f;
-            kareIlerlemesi += hiz;
+            // 90ms bazlı eski hızları (itfaiye 0.28, polis 0.20) saniye cinsine çevir
+            float hizSaniyede = (Tip == GorevAraciTipi.ItfaiyeKamyonu) ? (0.28f / 0.090f) : (0.20f / 0.090f);
+            kareIlerlemesi += hizSaniyede * deltaTime;
 
             while (kareIlerlemesi >= 1.0f && rotaIndeksi < aktifRota.Count - 1)
             {

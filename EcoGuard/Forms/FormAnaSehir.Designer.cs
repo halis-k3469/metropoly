@@ -735,10 +735,10 @@ namespace EcoGuard.Forms
             this.tmrOtoSim.Interval = 3500;
             this.tmrOtoSim.Tick += new System.EventHandler(this.tmrOtoSim_Tick);
             // 
-            // tmrAnimasyon
+            // tmrAnimasyon (~30 FPS; hareketler Stopwatch deltaTime ile ölçeklenir)
             // 
             this.tmrAnimasyon.Enabled = true;
-            this.tmrAnimasyon.Interval = 90;
+            this.tmrAnimasyon.Interval = 33;
             this.tmrAnimasyon.Tick += new System.EventHandler(this.tmrAnimasyon_Tick);
             // 
             // FormAnaSehir
