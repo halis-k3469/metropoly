@@ -79,7 +79,7 @@ namespace EcoGuard.Rendering
         private Color okyanusCacheAlt;
 
         // Performans & Keskinlik: Ekran boyutlu + 256px taşma paylı (Viewport-Culled) Statik Sahne Önbelleği.
-        // Her Zoom seviyesinde (0.64x..2.60x) çalışır; dış kara/ağaçlar + 56x56 zemin/ağaç/binaları tek sefer çizer.
+        // Her Zoom seviyesinde (0.30x..4.50x) çalışır; dış kara/ağaçlar + 56x56 zemin/ağaç/binaları tek sefer çizer.
         // Boşta, trafik/animasyon akarken ve ±256px sürüklemede sıfır yeniden çizim (<1ms DrawImageUnscaled)!
         private const int CACHE_MARJIN = 256;
         private Bitmap statikSahneCache;
@@ -1236,7 +1236,7 @@ namespace EcoGuard.Rendering
         }
 
         private const float MIN_ZOOM = 0.30f;
-        private const float MAX_ZOOM = 2.60f;
+        private const float MAX_ZOOM = 4.50f;
 
         public void KamerayiSinirla()
         {
