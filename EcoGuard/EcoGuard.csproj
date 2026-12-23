@@ -12,4 +12,8 @@
     <ApplicationIcon>Metropoly.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\menu_arkaplan.jpg" />
+  </ItemGroup>
+
 </Project>
