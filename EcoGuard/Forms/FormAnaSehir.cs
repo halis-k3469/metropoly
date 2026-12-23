@@ -411,11 +411,70 @@ namespace EcoGuard.Forms
         {
             if (e.KeyCode == Keys.Escape)
             {
+                EscTusunuIsle();
+                e.Handled = true;
+            }
+        }
+
+        public void EscTusunuIsle()
+        {
+            bool altMenuAcik = (pnlKategoriAltMenu != null && pnlKategoriAltMenu.Visible);
+            if (!string.IsNullOrEmpty(aktifInsaTuru) || altMenuAcik)
+            {
                 aktifInsaTuru = null;
                 if (pnlKategoriAltMenu != null) pnlKategoriAltMenu.Visible = false;
                 if (altHud != null) altHud.AktifKategoriId = null;
                 ModBannerGuncelle(null);
                 ArayuzuGuncelle();
+                return;
+            }
+
+            EscMenusunuAc();
+        }
+
+        private void EscMenusunuAc()
+        {
+            int oncekiHiz = motor.OyunHizi;
+            motor.OyunHiziAyarla(0);
+
+            using (FormEscMenu esc = new FormEscMenu(true))
+            {
+                esc.ShowDialog(this);
+
+                if (esc.Sonuc == EscMenuSonucu.Kaydet)
+                {
+                    btnKaydet_Click(this, EventArgs.Empty);
+                    motor.OyunHiziAyarla(oncekiHiz);
+                    mevcutOyunHizi = motor.OyunHizi;
+                    ArayuzuGuncelle();
+                }
+                else if (esc.Sonuc == EscMenuSonucu.Yukle)
+                {
+                    btnYukle_Click(this, EventArgs.Empty);
+                    mevcutOyunHizi = motor.OyunHizi;
+                    ArayuzuGuncelle();
+                }
+                else if (esc.Sonuc == EscMenuSonucu.AnaMenuyeDon)
+                {
+                    if (OyunMesaj.OnaySor(this,
+                        "Ana menüye dönmek istiyor musunuz?\r\nKaydedilmemiş ilerleme kaybolabilir.",
+                        "Ana Menüye Dön",
+                        "Evet, Dön",
+                        "Vazgeç"))
+                    {
+                        this.Close();
+                        return;
+                    }
+                    motor.OyunHiziAyarla(oncekiHiz);
+                    mevcutOyunHizi = motor.OyunHizi;
+                    ArayuzuGuncelle();
+                }
+                else
+                {
+                    motor.OyunHiziAyarla(oncekiHiz);
+                    mevcutOyunHizi = motor.OyunHizi;
+                    ArayuzuGuncelle();
+                }
             }
         }
 
@@ -837,13 +896,11 @@ namespace EcoGuard.Forms
                     {
                         motor.OyunuKaydet(sfd.FileName);
                         ArayuzuGuncelle();
-                        MessageBox.Show("Şehir başarıyla kaydedildi!\r\n" + sfd.FileName, "Kayıt Başarılı",
-                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        OyunMesaj.Basari(this, "Şehir başarıyla kaydedildi!\r\n" + sfd.FileName, "Kayıt Başarılı");
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("Kayıt sırasında hata oluştu:\r\n" + ex.Message, "Kayıt Hatası",
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        OyunMesaj.Hata(this, "Kayıt sırasında hata oluştu:\r\n" + ex.Message, "Kayıt Hatası");
                     }
                 }
             }
@@ -868,13 +925,12 @@ namespace EcoGuard.Forms
                         if (pnlSeciliBinaKarti != null) pnlSeciliBinaKarti.Visible = false;
                         this.renderer.TrafikSifirla();
                         ArayuzuGuncelle();
-                        MessageBox.Show("Kayıtlı şehir başarıyla yüklendi!\r\n" + yuklenen.Baskan.SehirAdi,
-                            "Yükleme Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        OyunMesaj.Basari(this, "Kayıtlı şehir başarıyla yüklendi!\r\n" + yuklenen.Baskan.SehirAdi,
+                            "Yükleme Başarılı");
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("Kayıt yüklenirken hata oluştu:\r\n" + ex.Message, "Yükleme Hatası",
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        OyunMesaj.Hata(this, "Kayıt yüklenirken hata oluştu:\r\n" + ex.Message, "Yükleme Hatası");
                     }
                 }
             }
@@ -1788,7 +1844,7 @@ namespace EcoGuard.Forms
                     seciliSutun = c;
                     if (yolMesaj.Contains("gereklidir"))
                     {
-                        MessageBox.Show(yolMesaj, "Yol Yapımı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        OyunMesaj.Uyari(this, yolMesaj, "Yol Yapımı");
                     }
                     ArayuzuGuncelle();
                     return;
@@ -1803,7 +1859,7 @@ namespace EcoGuard.Forms
                 }
                 else
                 {
-                    MessageBox.Show(mesaj, "İnşa Uyarısı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    OyunMesaj.Uyari(this, mesaj, "İnşa Uyarısı");
                 }
                 ArayuzuGuncelle();
             }
@@ -1819,7 +1875,7 @@ namespace EcoGuard.Forms
         {
             string mesaj = motor.SebekeKapasitesiYukselt();
             ArayuzuGuncelle();
-            MessageBox.Show(mesaj, "Şehir Elektrik & Su Şebekesi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            OyunMesaj.Bilgi(this, mesaj, "Şehir Elektrik & Su Şebekesi");
         }
 
         private void btnModIncele_Click(object sender, EventArgs e)
@@ -1916,7 +1972,7 @@ namespace EcoGuard.Forms
 
             string sonuc = motor.BelirliOlayTetikle(testOlay);
             ArayuzuGuncelle();
-            MessageBox.Show(sonuc, "Güvenlik Olayı Sonucu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            OyunMesaj.Bilgi(this, sonuc, "Güvenlik Olayı Sonucu");
         }
 
         private void btnYukselt_Click(object sender, EventArgs e)
@@ -1925,7 +1981,7 @@ namespace EcoGuard.Forms
             ArayuzuGuncelle();
             if (mesaj.Contains("Yetersiz") || mesaj.Contains("maksimum"))
             {
-                MessageBox.Show(mesaj, "Kat Yükseltme");
+                OyunMesaj.Uyari(this, mesaj, "Kat Yükseltme");
             }
         }
 
@@ -1935,7 +1991,7 @@ namespace EcoGuard.Forms
             ArayuzuGuncelle();
             if (mesaj.Contains("Yetersiz"))
             {
-                MessageBox.Show(mesaj, "Onarım");
+                OyunMesaj.Uyari(this, mesaj, "Onarım");
             }
         }
 
@@ -1943,7 +1999,7 @@ namespace EcoGuard.Forms
         {
             string mesaj = motor.YapiOzelEylem(seciliSatir, seciliSutun);
             ArayuzuGuncelle();
-            MessageBox.Show(mesaj, "Bina Özel Eylemi");
+            OyunMesaj.Bilgi(this, mesaj, "Bina Özel Eylemi");
         }
 
         private void btnYik_Click(object sender, EventArgs e)

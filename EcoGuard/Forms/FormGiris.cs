@@ -87,6 +87,17 @@ namespace EcoGuard.Forms
             tmrGecis.Interval = 28;
             tmrGecis.Tick += TmrGecis_Tick;
 
+            // Ana menüde ESC ile Ayarlar & Kayıt menüsünü aç
+            this.KeyPreview = true;
+            this.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape && aktifOyunFormu == null && pnlAnaMenu.Visible)
+                {
+                    AyarlarMenusunuAc();
+                    e.Handled = true;
+                }
+            };
+
             Resize += (s, e) =>
             {
                 MenuButonAlanlariniHesapla();
@@ -248,10 +259,10 @@ namespace EcoGuard.Forms
                 return true;
             }
 
-            // Oyun ekranındayken ESC tuşu hiçbir onay sormadan anında ana menüye döner
+            // Oyun ekranındayken ESC tuşu önce inşa modunu kapatır, değilse modern ESC / Ayarlar menüsünü açar
             if (keyData == Keys.Escape && aktifOyunFormu != null && pnlOyunHost.Visible)
             {
-                AnaMenuyeDon();
+                aktifOyunFormu.EscTusunuIsle();
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -281,26 +292,24 @@ namespace EcoGuard.Forms
 
         private void MenuButonAlanlariniHesapla()
         {
-            int kartW = 316;
-            int kartX = (Math.Max(360, pnlAnaMenu.Width) - kartW) / 2;
-            int kartY = Math.Max(185, (pnlAnaMenu.Height - 280) / 2 + 66);
-            int basY = kartY + 18;
-            int btnW = kartW - 36;
-            int btnH = 52;
+            int solX = Math.Max(46, Math.Min(96, pnlAnaMenu.Width / 16));
+            int h = Math.Max(520, pnlAnaMenu.Height);
+            int btnW = Math.Min(360, Math.Max(300, pnlAnaMenu.Width / 3 - 40));
+            int btnH = 62;
             int aralik = 12;
+            int basY = Math.Max(228, (h - (4 * btnH + 3 * aralik)) / 2 + 54);
 
             for (int i = 0; i < 4; i++)
             {
-                menuButonAlanlari[i] = new Rectangle(kartX + 18, basY + i * (btnH + aralik), btnW, btnH);
+                menuButonAlanlari[i] = new Rectangle(solX, basY + i * (btnH + aralik), btnW, btnH);
             }
         }
 
         private void TmrMenuAnim_Tick(object sender, EventArgs e)
         {
             if (!Visible || !pnlAnaMenu.Visible) return;
-            // Çok yavaş nefes alma (~13 sn tam döngü)
-            animFaz += 0.016f;
-            pnlAnaMenu.Invalidate(new Rectangle(0, 0, pnlAnaMenu.Width, 198));
+            animFaz += 0.03f;
+            pnlAnaMenu.Invalidate(new Rectangle(0, 0, Math.Min(560, pnlAnaMenu.Width), 220));
         }
 
         private void btnSifreGoster_Click(object sender, EventArgs e)
@@ -346,15 +355,75 @@ namespace EcoGuard.Forms
 
             if (menuButonAlanlari[0].Contains(e.Location))
             {
+                OyunAyarlari.TikSesiCal();
                 btnMenuYeniSehir_Click(sender, EventArgs.Empty);
             }
             else if (menuButonAlanlari[1].Contains(e.Location))
             {
+                OyunAyarlari.TikSesiCal();
                 btnDemoSehir_Click(sender, EventArgs.Empty);
+            }
+            else if (menuButonAlanlari[2].Contains(e.Location))
+            {
+                OyunAyarlari.TikSesiCal();
+                AyarlarMenusunuAc();
             }
             else if (menuButonAlanlari[3].Contains(e.Location))
             {
+                OyunAyarlari.TikSesiCal();
                 Close();
+            }
+        }
+
+        private void AyarlarMenusunuAc()
+        {
+            using (FormEscMenu menu = new FormEscMenu(false))
+            {
+                menu.ShowDialog(this);
+                if (menu.Sonuc == EscMenuSonucu.Yukle)
+                {
+                    KayitDosyasindanBaslat();
+                }
+            }
+        }
+
+        private void KayitDosyasindanBaslat()
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = "METROPOLY Kaydı Yükle";
+                ofd.Filter = "METROPOLY Kayıt Dosyası (*.egsave)|*.egsave|Tüm Dosyalar (*.*)|*.*";
+                if (ofd.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    SehirMotoru motor = SehirMotoru.OyunuYukle(ofd.FileName);
+                    OyunFormunuTemizle();
+                    tmrMenuAnim.Stop();
+                    GecisPerdesiGoster("METROPOLY", motor.Baskan.SehirAdi + " yükleniyor...");
+
+                    pnlOyunHost.SuspendLayout();
+                    aktifOyunFormu = new FormAnaSehir(motor);
+                    aktifOyunFormu.TopLevel = false;
+                    aktifOyunFormu.FormBorderStyle = FormBorderStyle.None;
+                    aktifOyunFormu.Dock = DockStyle.Fill;
+                    aktifOyunFormu.FormClosed += new FormClosedEventHandler(AnaForm_FormClosed);
+
+                    pnlAnaMenu.Visible = false;
+                    pnlYeniSehirForm.Visible = false;
+                    pnlOyunHost.Controls.Clear();
+                    pnlOyunHost.Controls.Add(aktifOyunFormu);
+                    pnlOyunHost.Visible = true;
+                    pnlOyunHost.ResumeLayout(true);
+                    this.Text = "METROPOLY — " + motor.Baskan.SehirAdi;
+
+                    aktifOyunFormu.Show();
+                    pnlGecis.BringToFront();
+                }
+                catch (Exception ex)
+                {
+                    OyunMesaj.Hata(this, "Kayıt yüklenirken hata oluştu:\r\n" + ex.Message, "Yükleme Hatası");
+                }
             }
         }
 
@@ -362,87 +431,64 @@ namespace EcoGuard.Forms
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             int w = pnlYeniSehirForm.Width;
             int h = pnlYeniSehirForm.Height;
 
-            // 1) Koyu lacivert-slate oyun kartı gradyan gövdesi
+            // 1) Modern koyu cam gövde (Alt HUD ve ESC menüsüyle birebir uyumlu)
             using (LinearGradientBrush arka = new LinearGradientBrush(
                 new Rectangle(0, 0, w, h),
-                Color.FromArgb(24, 46, 62),
-                Color.FromArgb(14, 28, 40),
+                Color.FromArgb(20, 35, 48),
+                Color.FromArgb(10, 18, 26),
                 90f))
             {
                 g.FillRectangle(arka, 0, 0, w, h);
             }
 
-            // 2) Altın/bronz dış çerçeve + iç turkuaz ince çizgi
-            using (Pen disAltin = new Pen(Color.FromArgb(217, 174, 92), 3.0f))
+            // 2) Üstte ince parlayan teal → mavi vurgu şeridi
+            using (LinearGradientBrush serit = new LinearGradientBrush(
+                new Rectangle(0, 0, w, 4),
+                Color.FromArgb(45, 212, 191),
+                Color.FromArgb(56, 189, 248),
+                0f))
             {
-                g.DrawRectangle(disAltin, 2, 2, w - 5, h - 5);
-            }
-            using (Pen icCizgi = new Pen(Color.FromArgb(70, 125, 211, 252), 1.2f))
-            {
-                g.DrawRectangle(icCizgi, 7, 7, w - 15, h - 15);
-            }
-
-            // 3) 4 köşede küçük altın-turkuaz elmas köşe süsleri
-            PointF[] koseler = { new PointF(9, 9), new PointF(w - 10, 9), new PointF(9, h - 10), new PointF(w - 10, h - 10) };
-            using (SolidBrush elmasFirca = new SolidBrush(Color.FromArgb(56, 189, 248)))
-            using (Pen elmasKenar = new Pen(Color.FromArgb(245, 208, 120), 1.6f))
-            {
-                foreach (PointF k in koseler)
-                {
-                    PointF[] elmas = { new PointF(k.X, k.Y - 6), new PointF(k.X + 6, k.Y), new PointF(k.X, k.Y + 6), new PointF(k.X - 6, k.Y) };
-                    g.FillPolygon(elmasFirca, elmas);
-                    g.DrawPolygon(elmasKenar, elmas);
-                }
+                g.FillRectangle(serit, 0, 0, w, 4);
             }
 
-            // 4) Üst orta armalı METROPOLY — Belediye Başkanı Girişi şeridi
-            using (GraphicsPath serit = YuvarlatilmisDikdortgen(new RectangleF(58, 16, w - 116, 74), 14f))
-            using (LinearGradientBrush seritArka = new LinearGradientBrush(
-                new Rectangle(58, 16, w - 116, 74),
-                Color.FromArgb(22, 42, 68),
-                Color.FromArgb(14, 28, 48),
-                90f))
-            using (Pen seritKenar = new Pen(Color.FromArgb(234, 190, 102), 2.4f))
+            // 3) İnce dış kenarlık
+            using (Pen kenar = new Pen(Color.FromArgb(100, 94, 234, 212), 1.4f))
             {
-                g.FillPath(seritArka, serit);
-                g.DrawPath(seritKenar, serit);
+                g.DrawRectangle(kenar, 1, 1, w - 3, h - 3);
             }
 
-            // Minik altın yaprak/defne detayları
-            using (SolidBrush yaprak = new SolidBrush(Color.FromArgb(74, 222, 128)))
+            // 4) Temiz modern başlık alanı (kaba altın/elmas süsleri olmadan)
+            using (Font rozetFont = new Font("Segoe UI", 7.5F, FontStyle.Bold))
+            using (Font baslikFont = new Font("Segoe UI", 22F, FontStyle.Bold))
+            using (Font altFont = new Font("Segoe UI", 9F, FontStyle.Regular))
+            using (SolidBrush teal = new SolidBrush(Color.FromArgb(94, 234, 212)))
+            using (SolidBrush beyaz = new SolidBrush(Color.FromArgb(244, 248, 252)))
+            using (SolidBrush gri = new SolidBrush(Color.FromArgb(148, 168, 184)))
+            using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             {
-                g.FillEllipse(yaprak, 66, 36, 12, 22);
-                g.FillEllipse(yaprak, w - 78, 36, 12, 22);
+                g.DrawString("●  YENİ ŞEHİR KURULUMU", rozetFont, teal, new RectangleF(0, 16, w, 16), sf);
+                g.DrawString("METROPOLY", baslikFont, beyaz, new RectangleF(0, 32, w, 38), sf);
+                g.DrawString("Belediye Başkanı Girişi", altFont, gri, new RectangleF(0, 69, w, 18), sf);
             }
 
-            using (Font baslikFont = new Font("Segoe UI Black", 22F, FontStyle.Bold))
-            using (Font altFont = new Font("Segoe UI", 9.5F, FontStyle.Bold))
-            using (LinearGradientBrush altinYazi = new LinearGradientBrush(
-                new Rectangle(0, 22, w, 40),
-                Color.FromArgb(255, 248, 214),
-                Color.FromArgb(245, 185, 76),
-                90f))
-            using (SolidBrush altYazi = new SolidBrush(Color.FromArgb(203, 228, 244)))
-            using (StringFormat sf = new StringFormat())
+            using (Pen ayrac = new Pen(Color.FromArgb(46, 70, 88), 1f))
             {
-                sf.Alignment = StringAlignment.Center;
-                sf.LineAlignment = StringAlignment.Center;
-                g.DrawString("METROPOLY", baslikFont, altinYazi, new RectangleF(0, 20, w, 42), sf);
-                g.DrawString("— Belediye Başkanı Girişi —", altFont, altYazi, new RectangleF(0, 61, w, 20), sf);
+                g.DrawLine(ayrac, 34, 96, w - 34, 96);
             }
 
-            // 5) 3 adet oyunvari koyu yuvarlatılmış giriş satırı kutusu + sol ikonlar
+            // 5) 3 adet temiz koyu yuvarlatılmış giriş kutusu + sade vektör ikonlar
             RectangleF[] satirlar =
             {
                 new RectangleF(34, 132, 392, 38),
                 new RectangleF(34, 206, 342, 38),
                 new RectangleF(34, 296, 342, 38)
             };
-            using (SolidBrush kutuArka = new SolidBrush(Color.FromArgb(30, 50, 68)))
-            using (Pen kutuKenar = new Pen(Color.FromArgb(100, 152, 186), 1.6f))
+            using (SolidBrush kutuArka = new SolidBrush(Color.FromArgb(15, 26, 36)))
+            using (Pen kutuKenar = new Pen(Color.FromArgb(62, 92, 114), 1.2f))
             {
                 foreach (RectangleF r in satirlar)
                 {
@@ -454,30 +500,27 @@ namespace EcoGuard.Forms
                 }
             }
 
-            // Sol ikon 1: Altın rozet (Başkan Kullanıcı Adı)
-            using (SolidBrush rozet = new SolidBrush(Color.FromArgb(245, 185, 76)))
-            using (SolidBrush rozetIc = new SolidBrush(Color.FromArgb(30, 50, 68)))
+            // Sol ikon 1: Kullanıcı profili
+            using (SolidBrush ib = new SolidBrush(Color.FromArgb(94, 234, 212)))
             {
-                g.FillEllipse(rozet, 44, 141, 18, 18);
-                g.FillEllipse(rozetIc, 49, 146, 8, 8);
-                g.FillRectangle(rozet, 48, 157, 4, 7);
-                g.FillRectangle(rozet, 54, 157, 4, 7);
+                g.FillEllipse(ib, 48, 141, 10, 10);
+                g.FillPie(ib, 44, 152, 18, 15, 180, 180);
             }
 
-            // Sol ikon 2: Kilit (Yönetim Şifresi)
-            using (SolidBrush kilitGovde = new SolidBrush(Color.FromArgb(148, 184, 208)))
-            using (Pen kilitKemeri = new Pen(Color.FromArgb(148, 184, 208), 2.2f))
+            // Sol ikon 2: Kilit
+            using (SolidBrush kilitGovde = new SolidBrush(Color.FromArgb(125, 211, 252)))
+            using (Pen kilitKemeri = new Pen(Color.FromArgb(125, 211, 252), 2.0f))
             {
                 g.DrawArc(kilitKemeri, 47, 214, 12, 12, 180, 180);
-                g.FillRectangle(kilitGovde, 44, 221, 18, 14);
+                g.FillRectangle(kilitGovde, 44, 222, 18, 12);
             }
 
-            // Sol ikon 3: Şehir binaları (Kurulacak Şehir Adı)
-            using (SolidBrush b1 = new SolidBrush(Color.FromArgb(148, 184, 208)))
-            using (SolidBrush b2 = new SolidBrush(Color.FromArgb(196, 220, 236)))
+            // Sol ikon 3: Şehir binaları
+            using (SolidBrush b1 = new SolidBrush(Color.FromArgb(134, 239, 172)))
+            using (SolidBrush b2 = new SolidBrush(Color.FromArgb(74, 222, 128)))
             {
-                g.FillRectangle(b1, 44, 311, 8, 15);
-                g.FillRectangle(b2, 53, 305, 9, 21);
+                g.FillRectangle(b1, 44, 311, 8, 14);
+                g.FillRectangle(b2, 53, 305, 9, 20);
             }
         }
 
@@ -487,6 +530,9 @@ namespace EcoGuard.Forms
             cmbZorluk.Items.Add("Normal (6.000 EcoTL)");
             cmbZorluk.Items.Add("Zor (4.200 EcoTL)");
             cmbZorluk.SelectedIndex = 1;
+            if (lblSurum != null) lblSurum.Visible = false;
+            if (lblEkipBilgi != null) lblEkipBilgi.Visible = false;
+            MenuButonAlanlariniHesapla();
         }
 
         private void btnOrnekDoldur_Click(object sender, EventArgs e)
@@ -640,18 +686,37 @@ namespace EcoGuard.Forms
         private void ArkaPlanCiz(Graphics g, int w, int h, bool menuIcerigiCiz)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            // 1) Tam ekran izometrik şehir arka planı
+            // 1) Tam ekran izometrik şehir arka planı — ORANTILI (Cover / Center-Crop, sıfır sündürme!)
             if (arkaPlanGorsel != null)
             {
-                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                g.DrawImage(arkaPlanGorsel, 0, 0, w, h);
+                float imgOran = arkaPlanGorsel.Width / (float)arkaPlanGorsel.Height;
+                float ekranOran = w / (float)Math.Max(1, h);
+                float srcX = 0f, srcY = 0f, srcW = arkaPlanGorsel.Width, srcH = arkaPlanGorsel.Height;
+
+                if (ekranOran > imgOran)
+                {
+                    srcH = arkaPlanGorsel.Width / ekranOran;
+                    srcY = (arkaPlanGorsel.Height - srcH) * 0.5f;
+                }
+                else
+                {
+                    srcW = arkaPlanGorsel.Height * ekranOran;
+                    srcX = (arkaPlanGorsel.Width - srcW) * 0.5f;
+                }
+
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(arkaPlanGorsel,
+                    new RectangleF(0, 0, w, h),
+                    new RectangleF(srcX, srcY, srcW, srcH),
+                    GraphicsUnit.Pixel);
             }
             else
             {
                 using (LinearGradientBrush arka = new LinearGradientBrush(
                     new Rectangle(0, 0, w, h),
-                    Color.FromArgb(20, 74, 62),
+                    Color.FromArgb(20, 56, 66),
                     Color.FromArgb(10, 22, 30),
                     90f))
                 {
@@ -659,210 +724,269 @@ namespace EcoGuard.Forms
                 }
             }
 
-            // 2) Logo ve butonların net okunması için hafif koyu vignette / alt gölge
-            using (LinearGradientBrush ustGolge = new LinearGradientBrush(
-                new Rectangle(0, 0, w, 210),
-                Color.FromArgb(120, 10, 24, 38),
-                Color.FromArgb(0, 10, 24, 38),
-                90f))
+            if (!menuIcerigiCiz)
             {
-                g.FillRectangle(ustGolge, 0, 0, w, 210);
+                using (SolidBrush perde = new SolidBrush(Color.FromArgb(128, 8, 18, 28)))
+                {
+                    g.FillRectangle(perde, 0, 0, w, h);
+                }
+                return;
             }
+
+            // 2) Modern asimetrik sol sinematik gradyan: sağdaki güzel şehir manzarası açık ve parlak kalır,
+            //    soldaki logo ve menü butonları kristal netlikte okunur!
+            int gradGen = Math.Max(520, (int)(w * 0.62f));
+            using (LinearGradientBrush solGradyan = new LinearGradientBrush(
+                new Rectangle(0, 0, gradGen, h),
+                Color.FromArgb(232, 9, 20, 30),
+                Color.FromArgb(0, 9, 20, 30),
+                0f))
+            {
+                ColorBlend cb = new ColorBlend(3);
+                cb.Colors = new Color[]
+                {
+                    Color.FromArgb(234, 9, 20, 30),
+                    Color.FromArgb(182, 12, 26, 38),
+                    Color.FromArgb(0, 12, 26, 38)
+                };
+                cb.Positions = new float[] { 0f, 0.52f, 1f };
+                solGradyan.InterpolationColors = cb;
+                g.FillRectangle(solGradyan, 0, 0, gradGen, h);
+            }
+
+            // İnce alt şerit gölgesi (GDI+ wrap seam olmadan)
             using (LinearGradientBrush altGolge = new LinearGradientBrush(
-                new Rectangle(0, h - 60, w, 60),
-                Color.FromArgb(0, 8, 20, 32),
-                Color.FromArgb(150, 8, 20, 32),
+                new Rectangle(0, h - 58, w, 58),
+                Color.FromArgb(0, 8, 18, 28),
+                Color.FromArgb(165, 8, 18, 28),
                 90f))
             {
-                g.FillRectangle(altGolge, 0, h - 60, w, 60);
+                altGolge.WrapMode = WrapMode.TileFlipXY;
+                g.FillRectangle(altGolge, 0, h - 57, w, 57);
             }
 
-            if (!menuIcerigiCiz) return;
+            MenuButonAlanlariniHesapla();
+            int solX = menuButonAlanlari[0].X;
+            int basY = menuButonAlanlari[0].Y;
 
-            // 3) Üstte büyük 3D koyu lacivert ekstrüzyonlu, sıcak altın-krem METROPOLY logosu (yavaş nefes animasyonu)
-            float olcek = 1.0f + (float)Math.Sin(animFaz) * 0.014f;
-            var durum = g.Save();
-            g.TranslateTransform(w * 0.5f, 112f);
-            g.RotateTransform(-2.4f);
-            g.ScaleTransform(olcek, olcek);
-
-            // Logonun üstüne minik sarı inşaat vinci (referans görsel dokunuşu!)
-            using (Pen vincKalem = new Pen(Color.FromArgb(245, 185, 36), 3.2f))
-            using (Pen vincInce = new Pen(Color.FromArgb(217, 150, 16), 1.8f))
+            // 3) Modern, düz, güçlü tipografik METROPOLY başlığı (eğik WordArt / çubuk vinç yok!)
+            float nabiz = 0.78f + (float)Math.Sin(animFaz) * 0.22f;
+            using (SolidBrush nokta = new SolidBrush(Color.FromArgb((int)(255 * nabiz), 52, 211, 153)))
+            using (Font ustEtiketFont = new Font("Segoe UI", 8.5F, FontStyle.Bold))
+            using (SolidBrush etiketYazi = new SolidBrush(Color.FromArgb(110, 231, 210)))
             {
-                g.DrawLine(vincKalem, 152, -34, 152, -88);
-                g.DrawLine(vincKalem, 162, -34, 162, -88);
-                g.DrawLine(vincKalem, 128, -82, 224, -82);
-                g.DrawLine(vincInce, 157, -96, 128, -82);
-                g.DrawLine(vincInce, 157, -96, 224, -82);
-                g.DrawLine(vincInce, 212, -82, 212, -62);
+                g.FillEllipse(nokta, solX + 2, basY - 122, 8, 8);
+                g.DrawString("SÜRDÜRÜLEBİLİR ŞEHİR SİMÜLASYONU", ustEtiketFont, etiketYazi, solX + 16, basY - 126);
             }
 
-            using (FontFamily aile = new FontFamily("Segoe UI Black"))
-            using (StringFormat sf = new StringFormat())
-            using (GraphicsPath anaYol = new GraphicsPath())
+            using (Font logoFont = new Font("Segoe UI Black", 40F, FontStyle.Bold))
+            using (SolidBrush golge = new SolidBrush(Color.FromArgb(115, 0, 0, 0)))
             {
-                sf.Alignment = StringAlignment.Center;
-                sf.LineAlignment = StringAlignment.Center;
-                float emBoyut = 66f * g.DpiY / 72f;
-                anaYol.AddString("METROPOLY", aile, (int)FontStyle.Bold, emBoyut, new RectangleF(-460f, -54f, 920f, 108f), sf);
-
-                // Kalın 3D lacivert blok ekstrüzyonu
-                using (GraphicsPath katman = new GraphicsPath())
-                {
-                    int derinlik = 12;
-                    for (int i = derinlik; i >= 1; i--)
-                    {
-                        using (Matrix m = new Matrix())
-                        {
-                            m.Translate(i * 0.9f, i * 1.1f);
-                            katman.Reset();
-                            katman.AddPath(anaYol, false);
-                            katman.Transform(m);
-                        }
-                        Color katRenk = (i > 8)
-                            ? Color.FromArgb(240, 12, 26, 48)
-                            : Color.FromArgb(255, 22, 48, 84);
-                        using (SolidBrush kb = new SolidBrush(katRenk))
-                        {
-                            g.FillPath(kb, katman);
-                        }
-                    }
-                }
-
-                // Kalın koyu lacivert dış kontur
-                using (Pen disKontur = new Pen(Color.FromArgb(14, 30, 56), 11f))
-                {
-                    disKontur.LineJoin = LineJoin.Round;
-                    g.DrawPath(disKontur, anaYol);
-                }
-
-                // Sıcak krem-altın gradyan dolgu
+                RectangleF logoRect = new RectangleF(solX - 3, basY - 106, 480, 68);
+                g.DrawString("METROPOLY", logoFont, golge, new RectangleF(logoRect.X + 2, logoRect.Y + 4, logoRect.Width, logoRect.Height));
                 using (LinearGradientBrush onYuz = new LinearGradientBrush(
-                    new Rectangle(-360, -48, 720, 96),
-                    Color.FromArgb(255, 248, 214),
-                    Color.FromArgb(251, 191, 96),
+                    logoRect,
+                    Color.FromArgb(255, 255, 255),
+                    Color.FromArgb(228, 240, 246),
                     90f))
                 {
-                    g.FillPath(onYuz, anaYol);
-                }
-
-                // İnce parlak iç vurgu
-                using (Pen parlak = new Pen(Color.FromArgb(150, 255, 255, 240), 2.0f))
-                {
-                    parlak.LineJoin = LineJoin.Round;
-                    g.DrawPath(parlak, anaYol);
+                    g.DrawString("METROPOLY", logoFont, onYuz, logoRect);
                 }
             }
-            g.Restore(durum);
 
-            // 4) Ortada yarı saydam koyu cam menü kartı (pencere boyutuna göre dinamik ortalı)
-            int kartW = 316;
-            int kartH = 280;
-            int kartX = (w - kartW) / 2;
-            int kartY = Math.Max(185, (h - kartH) / 2 + 66);
-            RectangleF kartRect = new RectangleF(kartX, kartY, kartW, kartH);
-
-            using (GraphicsPath kartGolge = YuvarlatilmisDikdortgen(new RectangleF(kartX + 4, kartY + 6, kartW, kartH), 16f))
-            using (SolidBrush gb = new SolidBrush(Color.FromArgb(95, 6, 16, 28)))
+            // İnce camgöbeği → altın vurgu çizgisi
+            using (LinearGradientBrush cizgiFirca = new LinearGradientBrush(
+                new Rectangle(solX, basY - 34, 160, 4),
+                Color.FromArgb(45, 212, 191),
+                Color.FromArgb(0, 56, 189, 248),
+                0f))
             {
-                g.FillPath(gb, kartGolge);
+                g.FillRectangle(cizgiFirca, solX, basY - 34, 160, 3);
             }
 
-            using (GraphicsPath kartYol = YuvarlatilmisDikdortgen(kartRect, 16f))
-            using (SolidBrush kb = new SolidBrush(Color.FromArgb(208, 26, 48, 66)))
-            using (Pen kk = new Pen(Color.FromArgb(130, 148, 195, 218), 2.0f))
+            using (Font mottoFont = new Font("Segoe UI", 9.5F, FontStyle.Regular))
+            using (SolidBrush mottoYazi = new SolidBrush(Color.FromArgb(196, 214, 228)))
             {
-                g.FillPath(kb, kartYol);
-                g.DrawPath(kk, kartYol);
+                g.DrawString("Şehrini tasarla, doğayı koru, metropolünü büyüt.", mottoFont, mottoYazi, solX + 1, basY - 24);
             }
 
-            // 5) 4 adet renkli özel ikonlu yuvarlatılmış buton
-            string[] metinler = { "Yeni Şehir Kur", "Hazır Demo Şehir", "Son Şehrini Yükle", "Çıkış" };
+            // 4) 4 adet şık modern cam buton (alt açıklamalı + sol vurgu şeritli + vektör ikonlu)
+            string[] basliklar = { "Yeni Şehir Kur", "Hazır Demo Şehir", "Ayarlar & Kayıt", "Çıkış" };
+            string[] aciklamalar =
+            {
+                "Sıfırdan kendi eko-şehrini inşa et",
+                "Kurulu canlı metropolü hemen keşfet",
+                "Grafik, ses, müzik ve kayıt yükle",
+                "Uygulamadan çıkış yap"
+            };
+            Color[] vurgular =
+            {
+                Color.FromArgb(45, 212, 191),
+                Color.FromArgb(56, 189, 248),
+                Color.FromArgb(250, 204, 21),
+                Color.FromArgb(248, 113, 113)
+            };
+
             for (int i = 0; i < 4; i++)
             {
                 Rectangle r = menuButonAlanlari[i];
-                bool hover = (hoverIndeks == i && i != 2);
-                bool pasif = (i == 2);
+                bool hover = (hoverIndeks == i);
+                bool anaCta = (i == 0);
+                int kayma = hover ? 6 : 0;
+                Rectangle drawR = new Rectangle(r.X + kayma, r.Y, r.Width, r.Height);
 
-                Color ustRenk = pasif
-                    ? Color.FromArgb(150, 52, 72, 88)
-                    : (hover ? Color.FromArgb(238, 64, 96, 120) : Color.FromArgb(228, 44, 70, 92));
-                Color altRenk = pasif
-                    ? Color.FromArgb(150, 38, 54, 68)
-                    : (hover ? Color.FromArgb(238, 48, 76, 98) : Color.FromArgb(228, 34, 54, 74));
+                Color c1, c2, kenarRenk;
+                if (anaCta)
+                {
+                    c1 = hover ? Color.FromArgb(242, 24, 174, 152) : Color.FromArgb(232, 16, 148, 134);
+                    c2 = hover ? Color.FromArgb(242, 16, 134, 132) : Color.FromArgb(232, 12, 112, 118);
+                    kenarRenk = hover ? Color.FromArgb(230, 153, 246, 228) : Color.FromArgb(165, 94, 234, 212);
+                }
+                else
+                {
+                    c1 = hover ? Color.FromArgb(228, 32, 54, 72) : Color.FromArgb(196, 16, 30, 44);
+                    c2 = hover ? Color.FromArgb(228, 22, 40, 56) : Color.FromArgb(196, 12, 22, 34);
+                    kenarRenk = hover ? Color.FromArgb(200, vurgular[i]) : Color.FromArgb(88, 130, 165, 190);
+                }
 
-                using (GraphicsPath bp = YuvarlatilmisDikdortgen(r, 11f))
-                using (LinearGradientBrush bb = new LinearGradientBrush(r, ustRenk, altRenk, 90f))
-                using (Pen bk = new Pen(hover ? Color.FromArgb(220, 186, 230, 253) : Color.FromArgb(120, 130, 170, 195), hover ? 2.2f : 1.4f))
+                // Hafif gölge
+                using (GraphicsPath golgeYol = YuvarlatilmisDikdortgen(new RectangleF(drawR.X + 2, drawR.Y + 4, drawR.Width, drawR.Height), 12f))
+                using (SolidBrush gb = new SolidBrush(Color.FromArgb(70, 0, 0, 0)))
+                {
+                    g.FillPath(gb, golgeYol);
+                }
+
+                // Gövde + ince kenarlık
+                using (GraphicsPath bp = YuvarlatilmisDikdortgen(drawR, 12f))
+                using (LinearGradientBrush bb = new LinearGradientBrush(drawR, c1, c2, 90f))
+                using (Pen bk = new Pen(kenarRenk, hover ? 1.8f : 1.1f))
                 {
                     g.FillPath(bb, bp);
                     g.DrawPath(bk, bp);
                 }
 
-                // Özel vektör ikon
-                MenuIkonuCiz(g, i, r.X + 14, r.Y + 11);
-
-                // Buton metni
-                Color yaziRenk = pasif ? Color.FromArgb(180, 200, 215) : Color.White;
-                using (Font f = new Font("Segoe UI", 12F, FontStyle.Bold))
-                using (SolidBrush yb = new SolidBrush(yaziRenk))
-                using (StringFormat sf = new StringFormat())
+                // Hover'da sol dikey renkli vurgu çubuğu
+                if (hover && !anaCta)
                 {
-                    sf.LineAlignment = StringAlignment.Center;
-                    g.DrawString(metinler[i], f, yb, new RectangleF(r.X + 54, r.Y, r.Width - 62, r.Height), sf);
+                    using (GraphicsPath bar = YuvarlatilmisDikdortgen(new RectangleF(drawR.X + 4, drawR.Y + 12, 4, drawR.Height - 24), 2f))
+                    using (SolidBrush sb = new SolidBrush(vurgular[i]))
+                    {
+                        g.FillPath(sb, bar);
+                    }
                 }
+
+                // İkon yuvası (yuvarlak yumuşak rozet)
+                Rectangle ikonKutu = new Rectangle(drawR.X + 16, drawR.Y + 12, 38, 38);
+                using (SolidBrush ikb = new SolidBrush(anaCta ? Color.FromArgb(52, 255, 255, 255) : Color.FromArgb(30, vurgular[i])))
+                {
+                    g.FillEllipse(ikb, ikonKutu);
+                }
+                MenuIkonuCiz(g, i, ikonKutu.X + 5, ikonKutu.Y + 5, anaCta ? Color.White : vurgular[i]);
+
+                // Başlık ve alt açıklama
+                using (Font bf = new Font("Segoe UI", 11.5F, FontStyle.Bold))
+                using (Font af = new Font("Segoe UI", 8F, FontStyle.Regular))
+                using (SolidBrush yb = new SolidBrush(Color.White))
+                using (SolidBrush ab = new SolidBrush(anaCta ? Color.FromArgb(224, 250, 244) : Color.FromArgb(156, 178, 196)))
+                {
+                    g.DrawString(basliklar[i], bf, yb, drawR.X + 66, drawR.Y + 11);
+                    g.DrawString(aciklamalar[i], af, ab, drawR.X + 66, drawR.Y + 34);
+                }
+
+                // Sağ ok göstergesi
+                using (Pen okP = new Pen(hover ? Color.White : Color.FromArgb(110, 203, 213, 225), 1.8f))
+                {
+                    okP.StartCap = LineCap.Round;
+                    okP.EndCap = LineCap.Round;
+                    int ox = drawR.Right - 22;
+                    int oy = drawR.Y + drawR.Height / 2;
+                    g.DrawLine(okP, ox - 3, oy - 5, ox + 2, oy);
+                    g.DrawLine(okP, ox + 2, oy, ox - 3, oy + 5);
+                }
+            }
+
+            // 5) Alt köşe temiz bilgi çubuğu
+            using (Font surumFont = new Font("Segoe UI", 8F, FontStyle.Bold))
+            using (SolidBrush surumYazi = new SolidBrush(Color.FromArgb(206, 232, 240)))
+            using (SolidBrush pillArka = new SolidBrush(Color.FromArgb(155, 10, 20, 30)))
+            using (StringFormat pillSf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                string surumMetin = "METROPOLY  ·  v2.0";
+                SizeF sSz = g.MeasureString(surumMetin, surumFont);
+                RectangleF solPill = new RectangleF(solX, h - 38, sSz.Width + 28, 26);
+                using (GraphicsPath sp = YuvarlatilmisDikdortgen(solPill, 13f))
+                {
+                    g.FillPath(pillArka, sp);
+                }
+                g.DrawString(surumMetin, surumFont, surumYazi, solPill, pillSf);
+
+                string ipucu = "F11  Tam Ekran     ·     ESC  Ayarlar";
+                SizeF ipSz = g.MeasureString(ipucu, surumFont);
+                RectangleF sagPill = new RectangleF(w - ipSz.Width - 48, h - 38, ipSz.Width + 28, 26);
+                using (GraphicsPath sp2 = YuvarlatilmisDikdortgen(sagPill, 13f))
+                {
+                    g.FillPath(pillArka, sp2);
+                }
+                g.DrawString(ipucu, surumFont, surumYazi, sagPill, pillSf);
             }
         }
 
-        private static void MenuIkonuCiz(Graphics g, int tip, float x, float y)
+        private static void MenuIkonuCiz(Graphics g, int tip, float x, float y, Color renk)
         {
-            if (tip == 0)
+            float cx = x + 14f;
+            float cy = y + 14f;
+            using (SolidBrush b = new SolidBrush(renk))
+            using (Pen p = new Pen(renk, 2.0f))
             {
-                // Yeşil bina + artı ikonu (Yeni Şehir Kur)
-                using (SolidBrush b1 = new SolidBrush(Color.FromArgb(74, 222, 128)))
-                using (SolidBrush b2 = new SolidBrush(Color.FromArgb(22, 163, 74)))
-                using (Pen arti = new Pen(Color.White, 2.2f))
+                p.StartCap = LineCap.Round;
+                p.EndCap = LineCap.Round;
+                p.LineJoin = LineJoin.Round;
+
+                if (tip == 0)
                 {
-                    g.FillRectangle(b2, x + 2, y + 8, 12, 20);
-                    g.FillRectangle(b1, x + 11, y + 2, 13, 26);
-                    g.FillEllipse(b2, x + 16, y + 15, 14, 14);
-                    g.DrawLine(arti, x + 23, y + 18, x + 23, y + 26);
-                    g.DrawLine(arti, x + 19, y + 22, x + 27, y + 22);
+                    // Modern bina + artı (Yeni Şehir Kur)
+                    g.FillRectangle(b, cx - 8, cy - 3, 7, 11);
+                    g.FillRectangle(b, cx + 1, cy - 8, 7, 16);
+                    using (Pen arti = new Pen(Color.FromArgb(14, 122, 116), 2.0f))
+                    {
+                        g.DrawLine(arti, cx + 4.5f, cy - 2, cx + 4.5f, cy + 4);
+                        g.DrawLine(arti, cx + 1.5f, cy + 1, cx + 7.5f, cy + 1);
+                    }
                 }
-            }
-            else if (tip == 1)
-            {
-                // Mavi oynat/demo ikonu (Hazır Demo Şehir)
-                using (SolidBrush mb = new SolidBrush(Color.FromArgb(56, 189, 248)))
-                using (SolidBrush wb = new SolidBrush(Color.White))
+                else if (tip == 1)
                 {
-                    g.FillEllipse(mb, x + 1, y + 2, 26, 26);
-                    PointF[] ucgen = { new PointF(x + 11, y + 9), new PointF(x + 21, y + 15), new PointF(x + 11, y + 21) };
-                    g.FillPolygon(wb, ucgen);
+                    // Modern oynat üçgeni (Hazır Demo Şehir)
+                    PointF[] tri = { new PointF(cx - 5, cy - 7), new PointF(cx + 8, cy), new PointF(cx - 5, cy + 7) };
+                    g.FillPolygon(b, tri);
                 }
-            }
-            else if (tip == 2)
-            {
-                // Mavi-gri disket ikonu (Son Şehrini Yükle - Yakında)
-                using (SolidBrush db = new SolidBrush(Color.FromArgb(96, 140, 185)))
-                using (SolidBrush acik = new SolidBrush(Color.FromArgb(214, 228, 242)))
+                else if (tip == 2)
                 {
-                    g.FillRectangle(db, x + 3, y + 3, 22, 24);
-                    g.FillRectangle(acik, x + 7, y + 3, 12, 9);
-                    g.FillRectangle(acik, x + 6, y + 16, 16, 9);
+                    // Gerçek dişli çark (Ayarlar & Kayıt)
+                    using (Pen disP = new Pen(renk, 3.0f))
+                    using (SolidBrush icDelik = new SolidBrush(Color.FromArgb(20, 34, 48)))
+                    {
+                        disP.StartCap = LineCap.Round;
+                        disP.EndCap = LineCap.Round;
+                        for (int k = 0; k < 8; k++)
+                        {
+                            double rad = k * Math.PI / 4.0;
+                            float dx = (float)Math.Cos(rad) * 8.5f;
+                            float dy = (float)Math.Sin(rad) * 8.5f;
+                            g.DrawLine(disP, cx + dx * 0.6f, cy + dy * 0.6f, cx + dx, cy + dy);
+                        }
+                        g.DrawEllipse(p, cx - 5.5f, cy - 5.5f, 11, 11);
+                        g.FillEllipse(icDelik, cx - 2.8f, cy - 2.8f, 5.6f, 5.6f);
+                    }
                 }
-            }
-            else
-            {
-                // Kırmızı çıkış kapısı ikonu
-                using (SolidBrush kb = new SolidBrush(Color.FromArgb(248, 113, 113)))
-                using (Pen ok = new Pen(Color.White, 2.3f))
+                else
                 {
-                    g.FillRectangle(kb, x + 3, y + 3, 16, 24);
-                    g.DrawLine(ok, x + 13, y + 15, x + 26, y + 15);
-                    g.DrawLine(ok, x + 22, y + 11, x + 26, y + 15);
-                    g.DrawLine(ok, x + 22, y + 19, x + 26, y + 15);
+                    // Minimal çıkış kapısı + ok
+                    g.DrawLine(p, cx - 6, cy - 7, cx + 1, cy - 7);
+                    g.DrawLine(p, cx - 6, cy - 7, cx - 6, cy + 7);
+                    g.DrawLine(p, cx - 6, cy + 7, cx + 1, cy + 7);
+                    g.DrawLine(p, cx - 2, cy, cx + 8, cy);
+                    g.DrawLine(p, cx + 4, cy - 4, cx + 8, cy);
+                    g.DrawLine(p, cx + 4, cy + 4, cx + 8, cy);
                 }
             }
         }

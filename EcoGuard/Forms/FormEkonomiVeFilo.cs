@@ -159,7 +159,7 @@ namespace EcoGuard.Forms
         {
             if (sepetHamToplam <= 0)
             {
-                MessageBox.Show("Sepetiniz boş.", "Eko-Pazar");
+                OyunMesaj.Uyari(this, "Sepetiniz boş.", "Eko-Pazar");
                 return;
             }
 
@@ -168,7 +168,7 @@ namespace EcoGuard.Forms
 
             if (!motor.HazinedenCek(odenecek))
             {
-                MessageBox.Show("Yetersiz şehir bütçesi!", "Eko-Pazar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                OyunMesaj.Uyari(this, "Yetersiz şehir bütçesi!", "Eko-Pazar");
                 return;
             }
 
@@ -179,7 +179,7 @@ namespace EcoGuard.Forms
             lstSepet.Items.Clear();
             sepetHamToplam = 0;
             EkranlariYenile();
-            MessageBox.Show("Eko-Pazar alışverişi şehre başarıyla uygulandı!", "Eko-Pazar");
+            OyunMesaj.Basari(this, "Eko-Pazar alışverişi şehre başarıyla uygulandı!", "Eko-Pazar");
         }
 
         private void btnSepetTemizle_Click(object sender, EventArgs e)
@@ -230,7 +230,7 @@ namespace EcoGuard.Forms
         {
             if (lstFilo.SelectedIndex < 0 || lstFilo.SelectedIndex >= motor.Filo.Count)
             {
-                MessageBox.Show("Lütfen listeden bir araç seçiniz.", "Filo");
+                OyunMesaj.Uyari(this, "Lütfen listeden bir araç seçiniz.", "Filo");
                 return;
             }
 
