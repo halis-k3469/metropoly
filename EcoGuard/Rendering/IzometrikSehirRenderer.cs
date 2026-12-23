@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
+using System.Reflection;
 using EcoGuard.Engine;
 using EcoGuard.Models;
 using EcoGuard.Models.Araclar;
@@ -39,12 +41,12 @@ namespace EcoGuard.Rendering
 
         private static readonly Color[] LowPolyYesilPalet = new Color[]
         {
-            Color.FromArgb(206, 233, 126),
-            Color.FromArgb(180, 219, 106),
-            Color.FromArgb(149, 201, 92),
-            Color.FromArgb(122, 180, 77),
-            Color.FromArgb(93, 152, 66),
-            Color.FromArgb(69, 122, 52)
+            Color.FromArgb(124, 142, 92),
+            Color.FromArgb(108, 128, 80),
+            Color.FromArgb(92, 112, 68),
+            Color.FromArgb(76, 96, 56),
+            Color.FromArgb(62, 80, 46),
+            Color.FromArgb(48, 64, 36)
         };
 
         private static readonly Color[] LowPolyPembePalet = new Color[]
@@ -578,16 +580,16 @@ namespace EcoGuard.Rendering
 
         private float BinaYuksekligiGetir(Yapi y)
         {
-            if (y is Gokdelen) return BlenderBinaModeli.TahminiYukseklikPx(BlenderBinaModeli.KATEGORI_GOKDELEN, y.Seviye);
-            if (y is EkoApartman) return BlenderBinaModeli.TahminiYukseklikPx(BlenderBinaModeli.KATEGORI_APARTMAN, y.Seviye);
+            if (y is Gokdelen) return 72f + (y.Seviye - 1) * 10f;
+            if (y is EkoApartman) return 38f + (y.Seviye - 1) * 6f;
             if (y is ItfaiyeMerkezi) return 34f;
-            if (y is AskeriKomutanlik) return 28f + y.Seviye * 10f;
-            if (y is PolisMerkezi) return 27f + (y.Seviye - 1) * 5f;
-            if (y is SaglikVeEgitimMerkezi) return 26f + y.Seviye * 10f;
-            if (y is SanayiTesisi) return 24f + y.Seviye * 8f;
-            if (y is GeriDonusumMerkezi) return 20f + y.Seviye * 7f;
-            if (y is SuPompasi) return 24f + y.Seviye * 5f;
-            if (y is MustakilEv) return BlenderBinaModeli.TahminiYukseklikPx(BlenderBinaModeli.KATEGORI_EV, y.Seviye);
+            if (y is AskeriKomutanlik) return 28f + y.Seviye * 6f;
+            if (y is PolisMerkezi) return 30f + (y.Seviye - 1) * 5f;
+            if (y is SaglikVeEgitimMerkezi) return 34f + (y.Seviye - 1) * 6f;
+            if (y is SanayiTesisi) return 24f + y.Seviye * 5f;
+            if (y is GeriDonusumMerkezi) return 20f + y.Seviye * 4f;
+            if (y is SuPompasi) return 20f + y.Seviye * 4f;
+            if (y is MustakilEv) return 22f + (y.Seviye - 1) * 4f;
             return 8f;
         }
 
@@ -1259,14 +1261,14 @@ namespace EcoGuard.Rendering
         {
             switch (aracTipi)
             {
-                case "OTO_MAVI":    renk = Color.FromArgb(46, 128, 202); return true; // Orijinal Blender çelik mavisi
-                case "OTO_KIRMIZI": renk = Color.FromArgb(210, 48, 54);  return true; // Kırmızı
-                case "OTO_YESIL":   renk = Color.FromArgb(46, 174, 96);  return true; // Zümrüt yeşili
-                case "OTO_SARI":    renk = Color.FromArgb(236, 182, 24); return true; // Taksi sarısı
-                case "OTO_BEYAZ":   renk = Color.FromArgb(228, 234, 242); return true; // İnci beyazı
-                case "OTO_TURUNCU": renk = Color.FromArgb(234, 108, 36); return true; // Turuncu
-                case "OTO_MOR":     renk = Color.FromArgb(132, 64, 214); return true; // Mor
-                case "OTO_BORDO":   renk = Color.FromArgb(164, 32, 72);  return true; // Bordo
+                case "OTO_MAVI":    renk = Color.FromArgb(62, 92, 128);  return true; // Çelik lacivert
+                case "OTO_KIRMIZI": renk = Color.FromArgb(146, 56, 58);  return true; // Mat bordo-kırmızı
+                case "OTO_YESIL":   renk = Color.FromArgb(64, 106, 78);  return true; // Koyu orman yeşili
+                case "OTO_SARI":    renk = Color.FromArgb(196, 162, 68); return true; // Yumuşak taksi sarısı
+                case "OTO_BEYAZ":   renk = Color.FromArgb(196, 200, 204); return true; // Kırık beyaz / gümüş
+                case "OTO_TURUNCU": renk = Color.FromArgb(162, 94, 58);  return true; // Mat bakır/kiremit
+                case "OTO_MOR":     renk = Color.FromArgb(78, 82, 92);   return true; // Koyu antrasit/füme
+                case "OTO_BORDO":   renk = Color.FromArgb(112, 48, 56);  return true; // Koyu şarap/kestane
                 default:            renk = Color.Empty; return false;
             }
         }
@@ -2186,6 +2188,78 @@ namespace EcoGuard.Rendering
         // GÖRSELLERE BİREBİR UYGUN 3D BİNA MODELLERİ (EV, APARTMAN, İTFAİYE, POLİS)
         // =========================================================================
 
+        private static readonly Dictionary<string, Bitmap> binaSpriteOnbellegi = new Dictionary<string, Bitmap>();
+        private static readonly SolidBrush AgacSpriteGolgeFircasi = new SolidBrush(Color.FromArgb(44, 16, 20, 14));
+        private static readonly Pen AcikOtKalemi = new Pen(Color.FromArgb(95, 146, 162, 108), 1.0f);
+        private static readonly Pen KoyuOtKalemi = new Pen(Color.FromArgb(105, 72, 88, 52), 1.0f);
+        private static readonly SolidBrush CayirBenekFircasi = new SolidBrush(Color.FromArgb(46, 58, 72, 42));
+
+        private static Bitmap BinaSpriteGetir(string anahtar)
+        {
+            Bitmap mevcut;
+            if (binaSpriteOnbellegi.TryGetValue(anahtar, out mevcut)) return mevcut;
+
+            string kaynakAdi = "EcoGuard.Assets.Sprites." + anahtar + ".png";
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(kaynakAdi))
+            {
+                if (s == null)
+                {
+                    binaSpriteOnbellegi[anahtar] = null;
+                    return null;
+                }
+                // Stream kapandığında GDI+ hatası olmaması için bağımsız 32bppPArgb kopya oluştur
+                using (Bitmap gecici = new Bitmap(s))
+                {
+                    Bitmap kopya = new Bitmap(gecici.Width, gecici.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                    using (Graphics g = Graphics.FromImage(kopya))
+                    {
+                        g.DrawImage(gecici, 0, 0, gecici.Width, gecici.Height);
+                    }
+                    binaSpriteOnbellegi[anahtar] = kopya;
+                    return kopya;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gerçekçi izometrik PNG bina sprite'ını taban elmasına tam oturacak şekilde çizer.
+        /// Sprite bulunamazsa false döner (eski çizim sistemine fallback yapılır).
+        /// </summary>
+        private bool GercekciBinaSpriteCiz(Graphics g, string anahtar, Yapi y, int gr, int gc, float kokX, float kokY, float genislikCarpan)
+        {
+            Bitmap bmp = BinaSpriteGetir(anahtar);
+            if (bmp == null) return false;
+
+            PointF k0 = IzometrikNokta(gr, gc, 0f, kokX, kokY);
+            PointF k1 = IzometrikNokta(gr, gc + y.BoyutSutun, 0f, kokX, kokY);
+            PointF k2 = IzometrikNokta(gr + y.BoyutSatir, gc + y.BoyutSutun, 0f, kokX, kokY);
+            PointF k3 = IzometrikNokta(gr + y.BoyutSatir, gc, 0f, kokX, kokY);
+
+            float minX = Math.Min(Math.Min(k0.X, k1.X), Math.Min(k2.X, k3.X));
+            float maxX = Math.Max(Math.Max(k0.X, k1.X), Math.Max(k2.X, k3.X));
+            float maxY = Math.Max(Math.Max(k0.Y, k1.Y), Math.Max(k2.Y, k3.Y));
+            float merkezX = (minX + maxX) * 0.5f;
+
+            float hedefW = (maxX - minX) * genislikCarpan;
+            float oran = (float)bmp.Height / bmp.Width;
+            float hedefH = hedefW * oran;
+
+            // Seviye yükseldikçe çok hafif dikey büyüme hissi ver (1x, 1.06x, 1.12x)
+            float seviyeCarpan = 1f + Math.Max(0, y.Seviye - 1) * 0.06f;
+            hedefH *= seviyeCarpan;
+
+            RectangleF hedefRect = new RectangleF(merkezX - hedefW * 0.5f, maxY - hedefH, hedefW, hedefH);
+
+            InterpolationMode eskiInterp = g.InterpolationMode;
+            PixelOffsetMode eskiPixel = g.PixelOffsetMode;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(bmp, hedefRect);
+            g.InterpolationMode = eskiInterp;
+            g.PixelOffsetMode = eskiPixel;
+            return true;
+        }
+
         private void VoxelBinaCiz(Graphics g, SehirMotoru motor, Yapi y, int gr, int gc, float kokX, float kokY, bool seciliMi)
         {
             // Her binayı kendi özel yerleşim boyutuna (1x1, 2x1, 2x2, 3x2, 3x3) göre ölçekleyerek çiz
@@ -2213,37 +2287,46 @@ namespace EcoGuard.Rendering
                 if (y is MustakilEv)
                 {
                     binaOlcekAktif = false;
-                    PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
-                    int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 13)) % BlenderBinaModeli.VARYASYON_SAYISI;
-                    if (!BlenderBinaModeli.Ciz(g, BlenderBinaModeli.KATEGORI_EV, varyasyon, y.Seviye,
-                        tabanMerkez.X, tabanMerkez.Y, Zoom, kameraAcisi, motor.MevcutMevsim, motor.MevcutHava, motor.MevcutGunZamani))
+                    if (!GercekciBinaSpriteCiz(g, "ev", y, gr, gc, kokX, kokY, 1.06f))
                     {
-                        binaOlcekAktif = true;
-                        Gorsel1TekKatliEvCiz(g, gr, gc, kokX, kokY, y.Satir, y.Sutun);
+                        PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
+                        int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 13)) % BlenderBinaModeli.VARYASYON_SAYISI;
+                        if (!BlenderBinaModeli.Ciz(g, BlenderBinaModeli.KATEGORI_EV, varyasyon, y.Seviye,
+                            tabanMerkez.X, tabanMerkez.Y, Zoom, kameraAcisi, motor.MevcutMevsim, motor.MevcutHava, motor.MevcutGunZamani))
+                        {
+                            binaOlcekAktif = true;
+                            Gorsel1TekKatliEvCiz(g, gr, gc, kokX, kokY, y.Satir, y.Sutun);
+                        }
                     }
                 }
                 else if (y is Gokdelen)
                 {
                     binaOlcekAktif = false;
-                    PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
-                    int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 17)) % BlenderBinaModeli.VARYASYON_SAYISI;
-                    if (!BlenderBinaModeli.Ciz(g, BlenderBinaModeli.KATEGORI_GOKDELEN, varyasyon, y.Seviye,
-                        tabanMerkez.X, tabanMerkez.Y, Zoom, kameraAcisi, motor.MevcutMevsim, motor.MevcutHava, motor.MevcutGunZamani))
+                    if (!GercekciBinaSpriteCiz(g, "gokdelen", y, gr, gc, kokX, kokY, 1.06f))
                     {
-                        binaOlcekAktif = true;
-                        GorselGokdelenCiz(g, y, gr, gc, kokX, kokY);
+                        PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
+                        int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 17)) % BlenderBinaModeli.VARYASYON_SAYISI;
+                        if (!BlenderBinaModeli.Ciz(g, BlenderBinaModeli.KATEGORI_GOKDELEN, varyasyon, y.Seviye,
+                            tabanMerkez.X, tabanMerkez.Y, Zoom, kameraAcisi, motor.MevcutMevsim, motor.MevcutHava, motor.MevcutGunZamani))
+                        {
+                            binaOlcekAktif = true;
+                            GorselGokdelenCiz(g, y, gr, gc, kokX, kokY);
+                        }
                     }
                 }
                 else if (y is EkoApartman)
                 {
                     binaOlcekAktif = false;
-                    PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
-                    int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 19)) % BlenderBinaModeli.VARYASYON_SAYISI;
-                    if (!BlenderBinaModeli.Ciz(g, BlenderBinaModeli.KATEGORI_APARTMAN, varyasyon, y.Seviye,
-                        tabanMerkez.X, tabanMerkez.Y, Zoom, kameraAcisi, motor.MevcutMevsim, motor.MevcutHava, motor.MevcutGunZamani))
+                    if (!GercekciBinaSpriteCiz(g, "apartman", y, gr, gc, kokX, kokY, 1.04f))
                     {
-                        binaOlcekAktif = true;
-                        Gorsel3CokKatliApartmanCiz(g, y, gr, gc, kokX, kokY);
+                        PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
+                        int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 19)) % BlenderBinaModeli.VARYASYON_SAYISI;
+                        if (!BlenderBinaModeli.Ciz(g, BlenderBinaModeli.KATEGORI_APARTMAN, varyasyon, y.Seviye,
+                            tabanMerkez.X, tabanMerkez.Y, Zoom, kameraAcisi, motor.MevcutMevsim, motor.MevcutHava, motor.MevcutGunZamani))
+                        {
+                            binaOlcekAktif = true;
+                            Gorsel3CokKatliApartmanCiz(g, y, gr, gc, kokX, kokY);
+                        }
                     }
                 }
                 else if (y is ItfaiyeMerkezi)
@@ -2252,11 +2335,21 @@ namespace EcoGuard.Rendering
                 }
                 else if (y is PolisMerkezi)
                 {
-                    Gorsel4PolisMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "polis", y, gr, gc, kokX, kokY, 1.04f))
+                    {
+                        binaOlcekAktif = true;
+                        Gorsel4PolisMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
+                    }
                 }
                 else if (y is SaglikVeEgitimMerkezi)
                 {
-                    GorselHastaneCiz(g, y, gr, gc, kokX, kokY);
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "hastane", y, gr, gc, kokX, kokY, 1.04f))
+                    {
+                        binaOlcekAktif = true;
+                        GorselHastaneCiz(g, y, gr, gc, kokX, kokY);
+                    }
                 }
                 else if (y is SehirParki)
                 {
@@ -2321,21 +2414,20 @@ namespace EcoGuard.Rendering
             }
 
             // Suya bağlı olmayan bina için küçük kırmızı üstü çizili su damlası uyarı ikonu
-            if (!y.InsaatHalindeMi && !y.SuyaBagliMi && !(y is SuPompasi) && !(y is SehirParki) && Zoom >= 0.45f)
+            if (!y.InsaatHalindeMi && !y.SuyaBagliMi && !(y is SuPompasi) && !(y is SehirParki) && Zoom >= 0.55f)
             {
-                float ikonZ = BinaEfektifYuksekligi(y) + 18f;
+                float ikonZ = BinaYuksekligiGetir(y) + 6f;
                 PointF ik = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, ikonZ, kokX, kokY);
-                float rI = Math.Max(6.5f, 8.5f * Zoom);
+                float rI = Math.Max(5.5f, 7.0f * Zoom);
 
-                using (SolidBrush arka = new SolidBrush(Color.FromArgb(220, 15, 23, 42)))
-                using (Pen cerceve = new Pen(Color.FromArgb(245, 239, 68, 68), Math.Max(1.2f, 1.8f * Zoom)))
+                using (SolidBrush arka = new SolidBrush(Color.FromArgb(215, 15, 23, 42)))
+                using (Pen cerceve = new Pen(Color.FromArgb(245, 239, 68, 68), Math.Max(1.1f, 1.5f * Zoom)))
                 using (SolidBrush damla = new SolidBrush(Color.FromArgb(245, 56, 189, 248)))
-                using (Pen cizgi = new Pen(Color.FromArgb(255, 239, 68, 68), Math.Max(1.4f, 2.0f * Zoom)))
+                using (Pen cizgi = new Pen(Color.FromArgb(255, 239, 68, 68), Math.Max(1.2f, 1.7f * Zoom)))
                 {
                     g.FillEllipse(arka, ik.X - rI, ik.Y - rI, rI * 2f, rI * 2f);
                     g.DrawEllipse(cerceve, ik.X - rI, ik.Y - rI, rI * 2f, rI * 2f);
 
-                    // Damla şekli
                     PointF[] damlaYol = new PointF[]
                     {
                         new PointF(ik.X, ik.Y - rI * 0.58f),
@@ -2344,7 +2436,6 @@ namespace EcoGuard.Rendering
                         new PointF(ik.X - rI * 0.42f, ik.Y + rI * 0.08f)
                     };
                     g.FillPolygon(damla, damlaYol);
-                    // Üstü çizili kırmızı yasak çizgisi
                     g.DrawLine(cizgi, ik.X - rI * 0.62f, ik.Y + rI * 0.62f, ik.X + rI * 0.62f, ik.Y - rI * 0.62f);
                 }
             }
@@ -2650,15 +2741,15 @@ namespace EcoGuard.Rendering
         /// </summary>
         private void Gorsel2ItfaiyeMerkeziCiz(Graphics g, SehirMotoru motor, Yapi y, int gr, int gc, float kokX, float kokY)
         {
-            // 1) Arka-sol yüksek gri-mor 112 Kulesi
+            // 1) Arka-sol yüksek gri-füme 112 Kulesi
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.08f, gc + 0.08f, gr + 0.34f, gc + 0.34f, 0f, 31f,
-                Color.FromArgb(104, 100, 124), Color.FromArgb(92, 88, 112), Color.FromArgb(70, 66, 88));
-            // Kule kırmızı çatı tablası
+                Color.FromArgb(108, 112, 118), Color.FromArgb(94, 98, 104), Color.FromArgb(74, 78, 84));
+            // Kule mat tuğla çatı tablası
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.05f, gc + 0.05f, gr + 0.37f, gc + 0.37f, 31f, 33.5f,
-                Color.FromArgb(228, 76, 58), Color.FromArgb(204, 62, 46), Color.FromArgb(172, 48, 34));
+                Color.FromArgb(156, 72, 62), Color.FromArgb(142, 60, 52), Color.FromArgb(116, 48, 42));
             // Kule üstü siren hoparlörü
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.16f, gc + 0.16f, gr + 0.26f, gc + 0.26f, 33.5f, 36.5f,
-                Color.FromArgb(226, 232, 240), Color.FromArgb(194, 204, 214), Color.FromArgb(148, 163, 184));
+                Color.FromArgb(196, 200, 206), Color.FromArgb(168, 174, 180), Color.FromArgb(132, 138, 146));
 
             if (Zoom >= 0.55f)
             {
@@ -2671,23 +2762,23 @@ namespace EcoGuard.Rendering
 
             // 2) Sağ yan garaj bloğu
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.14f, gc + 0.46f, gr + 0.76f, gc + 0.92f, 0f, 15.5f,
-                Color.FromArgb(62, 66, 78), Color.FromArgb(182, 138, 102), Color.FromArgb(152, 112, 80));
-            // Garaj düz çatı beyaz parapet bordürü
+                Color.FromArgb(88, 92, 98), Color.FromArgb(146, 132, 118), Color.FromArgb(124, 110, 96));
+            // Garaj düz çatı beton parapet bordürü
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.13f, gc + 0.45f, gr + 0.77f, gc + 0.93f, 15.5f, 17.0f,
-                Color.FromArgb(64, 68, 82), Color.FromArgb(226, 232, 240), Color.FromArgb(194, 204, 214));
-            // Kırmızı garaj kapısı
+                Color.FromArgb(82, 86, 92), Color.FromArgb(182, 186, 190), Color.FromArgb(154, 158, 164));
+            // Mat tuğla kırmızı garaj kapısı
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.72f, gc + 0.52f, gr + 0.77f, gc + 0.86f, 0f, 13.0f,
-                Color.FromArgb(196, 56, 42), Color.FromArgb(196, 56, 42), Color.FromArgb(164, 42, 30));
+                Color.FromArgb(142, 58, 50), Color.FromArgb(136, 54, 46), Color.FromArgb(108, 42, 36));
 
-            // 3) Sol-ön 2 katlı kırmızı ana itfaiye binası
+            // 3) Sol-ön 2 katlı mat tuğla ana itfaiye binası
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.28f, gc + 0.12f, gr + 0.86f, gc + 0.54f, 0f, 22.5f,
-                Color.FromArgb(62, 66, 78), Color.FromArgb(194, 58, 42), Color.FromArgb(162, 44, 30));
-            // Beyaz parapet + koyu çatı
+                Color.FromArgb(84, 88, 94), Color.FromArgb(148, 62, 54), Color.FromArgb(120, 48, 42));
+            // Beton parapet + koyu çatı
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.27f, gc + 0.11f, gr + 0.87f, gc + 0.55f, 22.5f, 24.0f,
-                Color.FromArgb(62, 66, 78), Color.FromArgb(232, 238, 244), Color.FromArgb(198, 208, 218));
-            // Yatay mavi bant pencereler
+                Color.FromArgb(78, 82, 88), Color.FromArgb(186, 190, 194), Color.FromArgb(158, 162, 168));
+            // Yatay koyu cam bant pencereler
             CephePencereleriCiz(g, kokX, kokY, gr + 0.28f, gc + 0.12f, gr + 0.86f, gc + 0.54f, 3f, 22f,
-                2, 3, Color.FromArgb(146, 206, 234));
+                2, 3, Color.FromArgb(92, 118, 138));
             // Çatı fan kutusu
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.48f, gc + 0.26f, gr + 0.64f, gc + 0.40f, 24.0f, 26.2f,
                 Color.FromArgb(226, 232, 240), Color.FromArgb(194, 204, 214), Color.FromArgb(156, 166, 178));
@@ -2980,16 +3071,16 @@ namespace EcoGuard.Rendering
             float yuk = 14f + (y.Seviye - 1) * 4f;
             // Beton kaide
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.08f, gc + 0.08f, gr + 0.92f, gc + 0.92f, 0f, 3.0f,
-                Color.FromArgb(203, 213, 225), Color.FromArgb(148, 163, 184), Color.FromArgb(100, 116, 139));
-            // Beyaz pompa binası
+                Color.FromArgb(168, 172, 176), Color.FromArgb(136, 140, 146), Color.FromArgb(104, 108, 114));
+            // Gri-beyaz pompa binası
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.14f, gc + 0.14f, gr + 0.56f, gc + 0.84f, 3.0f, yuk,
-                Color.FromArgb(241, 245, 249), Color.FromArgb(203, 213, 225), Color.FromArgb(148, 163, 184));
-            // Mavi su deposu tankı
+                Color.FromArgb(194, 198, 202), Color.FromArgb(166, 170, 176), Color.FromArgb(132, 138, 144));
+            // Mat çelik mavisi su deposu tankı
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.52f, gc + 0.24f, gr + 0.86f, gc + 0.78f, 3.0f, yuk + 5f,
-                Color.FromArgb(56, 189, 248), Color.FromArgb(14, 165, 233), Color.FromArgb(3, 105, 161));
-            // Üstte parlak su kapağı
+                Color.FromArgb(88, 136, 168), Color.FromArgb(70, 114, 146), Color.FromArgb(50, 86, 112));
+            // Üstte metal su kapağı
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.60f, gc + 0.34f, gr + 0.78f, gc + 0.66f, yuk + 5f, yuk + 7.5f,
-                Color.FromArgb(186, 230, 253), Color.FromArgb(125, 211, 252), Color.FromArgb(56, 189, 248));
+                Color.FromArgb(156, 182, 200), Color.FromArgb(124, 152, 172), Color.FromArgb(92, 118, 138));
         }
 
         private void GorselAtikDeposuCiz(Graphics g, Yapi y, int gr, int gc, float kokX, float kokY)
@@ -3004,14 +3095,14 @@ namespace EcoGuard.Rendering
                 IzometrikNokta(gr + 0.96f, gc + 0.96f, 0.2f, kokX, kokY),
                 IzometrikNokta(gr + 0.96f, gc + 0.04f, 0.2f, kokX, kokY)
             };
-            using (Brush sahaFirca = new SolidBrush(Color.FromArgb(118, 132, 134)))
+            using (Brush sahaFirca = new SolidBrush(Color.FromArgb(92, 96, 100)))
             {
                 g.FillPolygon(sahaFirca, saha);
             }
 
-            // 2) Uzun Sarı/Kehribar Ana Atık Deposu Binası
+            // 2) Mat endüstriyel hardal/sarı-gri Ana Atık Deposu Binası
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.14f, gc + 0.18f, gr + 0.56f, gc + 0.90f, 0f, h,
-                Color.FromArgb(255, 210, 42), Color.FromArgb(252, 186, 18), Color.FromArgb(228, 158, 8));
+                Color.FromArgb(178, 152, 84), Color.FromArgb(162, 136, 72), Color.FromArgb(132, 110, 56));
 
             // Koyu gri 2 geniş hangar kapısı (ön duvar)
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.54f, gc + 0.34f, gr + 0.57f, gc + 0.52f, 0f, 9.5f,
@@ -3368,6 +3459,24 @@ namespace EcoGuard.Rendering
         {
             PointF taban = IzometrikNokta(mr, mc, 0f, kokX, kokY);
             float s = Zoom * olcek * 0.72f;
+
+            int agacHash = Math.Abs((int)Math.Round(mr * 73f + mc * 197f));
+            bool inceAgac = (!pembeCicekli && (agacHash % 5 == 0));
+            Bitmap agacBmp = BinaSpriteGetir(inceAgac ? "agac_2" : "agac_1");
+            if (agacBmp != null)
+            {
+                // Yumuşak doğal temas gölgesi (küçültülmüş ağaç boyuna orantılı)
+                float gw = (inceAgac ? 13f : 23f) * s;
+                float gh = (inceAgac ? 6f : 10f) * s;
+                g.FillEllipse(AgacSpriteGolgeFircasi, taban.X - gw * 0.42f, taban.Y - gh * 0.55f, gw, gh);
+
+                float hedefH = (inceAgac ? 38f : 31f) * s;
+                float hedefW = hedefH * ((float)agacBmp.Width / agacBmp.Height);
+                RectangleF hedefRect = new RectangleF(taban.X - hedefW * 0.5f, taban.Y - hedefH + 2.5f * s, hedefW, hedefH);
+                g.DrawImage(agacBmp, hedefRect);
+                return;
+            }
+
             Color[] palet = pembeCicekli ? LowPolyPembePalet : LowPolyYesilPalet;
 
             g.FillEllipse(AgacGolgeFircasi, taban.X - 13f * s, taban.Y - 5f * s, 28f * s, 11f * s);
@@ -3488,19 +3597,19 @@ namespace EcoGuard.Rendering
         {
             if (hava == HavaDurumu.Karli)
             {
-                return Color.FromArgb(226, 236, 244);
+                return Color.FromArgb(204, 212, 218);
             }
             switch (mevsim)
             {
                 case Mevsim.Yaz:
-                    return Color.FromArgb(172, 208, 104);
+                    return Color.FromArgb(112, 128, 84);
                 case Mevsim.Sonbahar:
-                    return Color.FromArgb(182, 178, 106);
+                    return Color.FromArgb(132, 122, 86);
                 case Mevsim.Kis:
-                    return Color.FromArgb(176, 196, 188);
+                    return Color.FromArgb(132, 142, 136);
                 case Mevsim.Ilkbahar:
                 default:
-                    return Color.FromArgb(164, 206, 114);
+                    return Color.FromArgb(116, 134, 92);
             }
         }
 
@@ -3510,9 +3619,9 @@ namespace EcoGuard.Rendering
             {
                 return new Color[]
                 {
-                    Color.FromArgb(212, 224, 236),
-                    Color.FromArgb(238, 244, 250),
-                    Color.FromArgb(220, 232, 242)
+                    Color.FromArgb(192, 202, 210),
+                    Color.FromArgb(216, 222, 228),
+                    Color.FromArgb(198, 208, 216)
                 };
             }
             switch (mevsim)
@@ -3520,31 +3629,31 @@ namespace EcoGuard.Rendering
                 case Mevsim.Yaz:
                     return new Color[]
                     {
-                        Color.FromArgb(154, 196, 92),
-                        Color.FromArgb(186, 218, 118),
-                        Color.FromArgb(166, 204, 98)
+                        Color.FromArgb(100, 118, 76),
+                        Color.FromArgb(124, 138, 92),
+                        Color.FromArgb(108, 124, 80)
                     };
                 case Mevsim.Sonbahar:
                     return new Color[]
                     {
-                        Color.FromArgb(176, 152, 88),
-                        Color.FromArgb(198, 182, 108),
-                        Color.FromArgb(164, 168, 96)
+                        Color.FromArgb(124, 110, 74),
+                        Color.FromArgb(142, 130, 92),
+                        Color.FromArgb(118, 116, 78)
                     };
                 case Mevsim.Kis:
                     return new Color[]
                     {
-                        Color.FromArgb(162, 186, 182),
-                        Color.FromArgb(194, 212, 208),
-                        Color.FromArgb(172, 192, 184)
+                        Color.FromArgb(122, 134, 128),
+                        Color.FromArgb(144, 152, 146),
+                        Color.FromArgb(128, 138, 132)
                     };
                 case Mevsim.Ilkbahar:
                 default:
                     return new Color[]
                     {
-                        Color.FromArgb(145, 198, 102),
-                        Color.FromArgb(176, 216, 126),
-                        Color.FromArgb(156, 204, 110)
+                        Color.FromArgb(104, 124, 84),
+                        Color.FromArgb(128, 144, 100),
+                        Color.FromArgb(110, 128, 88)
                     };
             }
         }
@@ -3936,8 +4045,8 @@ namespace EcoGuard.Rendering
         private void KenarYolUzantisiCiz(Graphics g, SehirMotoru motor,
             float r0, float c0, float r1, float c1, bool rYonluMu, bool ciftSeritMi, float kokX, float kokY)
         {
-            Color kaldirimRenk = ciftSeritMi ? Color.FromArgb(226, 232, 240) : Color.FromArgb(208, 216, 226);
-            Color asfaltRenk = ciftSeritMi ? Color.FromArgb(64, 74, 86) : Color.FromArgb(96, 106, 120);
+            Color kaldirimRenk = ciftSeritMi ? Color.FromArgb(166, 170, 174) : Color.FromArgb(154, 158, 162);
+            Color asfaltRenk = ciftSeritMi ? Color.FromArgb(50, 52, 56) : Color.FromArgb(68, 70, 74);
             float pay = ciftSeritMi ? 0.04f : 0.14f;
 
             PointF[] kaldirim = new PointF[]
@@ -4117,10 +4226,12 @@ namespace EcoGuard.Rendering
             bool bati = (gc > 0 && motor.YolVarMi(gr, gc - 1)) || (gc == 0 && !motor.BatiDenizMi);
             bool dogu = (gc < Sabitler.HARITA_SUTUN - 1 && motor.YolVarMi(gr, gc + 1)) || (gc == Sabitler.HARITA_SUTUN - 1 && !motor.DoguDenizMi);
 
-            // Kaldırım tabanı
-            using (Brush kaldirim = new SolidBrush(Color.FromArgb(208, 216, 226)))
+            // Kaldırım tabanı + ince bordür çizgisi
+            using (Brush kaldirim = new SolidBrush(Color.FromArgb(154, 158, 162)))
+            using (Pen bordur = new Pen(Color.FromArgb(72, 34, 36, 40), Math.Max(0.8f, 1.0f * Zoom)))
             {
                 g.FillPolygon(kaldirim, karo);
+                g.DrawPolygon(bordur, karo);
             }
 
             // Asfalt komşu yol olan kenarlarda tam birleşir (kesintisiz görünüm!)
@@ -4133,13 +4244,13 @@ namespace EcoGuard.Rendering
             PointF aSag = IzometrikNokta(gr + rMin, gc + cMax, 0.4f, kokX, kokY);
             PointF aAlt = IzometrikNokta(gr + rMax, gc + cMax, 0.4f, kokX, kokY);
             PointF aSol = IzometrikNokta(gr + rMax, gc + cMin, 0.4f, kokX, kokY);
-            using (Brush asfalt = new SolidBrush(Color.FromArgb(96, 106, 120)))
+            using (Brush asfalt = new SolidBrush(Color.FromArgb(68, 70, 74)))
             {
                 g.FillPolygon(asfalt, new PointF[] { aUst, aSag, aAlt, aSol });
             }
 
             // Dönüş/bağlantı kollarını kesintisiz tamamlamak için çapraz asfalt şeritleri
-            using (Brush asfalt = new SolidBrush(Color.FromArgb(96, 106, 120)))
+            using (Brush asfalt = new SolidBrush(Color.FromArgb(68, 70, 74)))
             {
                 if (kuzey || guney)
                 {
@@ -4164,7 +4275,7 @@ namespace EcoGuard.Rendering
             }
 
             PointF merkez = IzometrikNokta(gr + 0.5f, gc + 0.5f, 0.6f, kokX, kokY);
-            using (Pen serit = new Pen(Color.FromArgb(225, 248, 250, 252), Math.Max(1f, 1.4f * Zoom)))
+            using (Pen serit = new Pen(Color.FromArgb(208, 214, 218, 222), Math.Max(1f, 1.3f * Zoom)))
             {
                 serit.DashStyle = DashStyle.Dash;
                 if (kuzey) g.DrawLine(serit, merkez, IzometrikNokta(gr, gc + 0.5f, 0.6f, kokX, kokY));
@@ -4215,9 +4326,11 @@ namespace EcoGuard.Rendering
             bool dogu = (gc < Sabitler.HARITA_SUTUN - 1 && motor.YolVarMi(gr, gc + 1)) || (gc == Sabitler.HARITA_SUTUN - 1 && !motor.DoguDenizMi);
             int komsuSayisi = (kuzey ? 1 : 0) + (guney ? 1 : 0) + (bati ? 1 : 0) + (dogu ? 1 : 0);
 
-            using (Brush kaldirim = new SolidBrush(Color.FromArgb(226, 232, 240)))
+            using (Brush kaldirim = new SolidBrush(Color.FromArgb(166, 170, 174)))
+            using (Pen bordur = new Pen(Color.FromArgb(72, 34, 36, 40), Math.Max(0.8f, 1.0f * Zoom)))
             {
                 g.FillPolygon(kaldirim, karo);
+                g.DrawPolygon(bordur, karo);
             }
 
             // Çift şeritli bulvar asfaltı komşu yola kesintisiz bağlanır
@@ -4230,15 +4343,15 @@ namespace EcoGuard.Rendering
             PointF aSag = IzometrikNokta(gr + rMin, gc + cMax, 0.5f, kokX, kokY);
             PointF aAlt = IzometrikNokta(gr + rMax, gc + cMax, 0.5f, kokX, kokY);
             PointF aSol = IzometrikNokta(gr + rMax, gc + cMin, 0.5f, kokX, kokY);
-            using (Brush koyuAsfalt = new SolidBrush(Color.FromArgb(64, 74, 86)))
+            using (Brush koyuAsfalt = new SolidBrush(Color.FromArgb(50, 52, 56)))
             {
                 g.FillPolygon(koyuAsfalt, new PointF[] { aUst, aSag, aAlt, aSol });
             }
 
             if (komsuSayisi == 0) { kuzey = true; guney = true; }
 
-            using (Pen sariRefuj = new Pen(Color.FromArgb(250, 204, 21), Math.Max(1.2f, 1.8f * Zoom)))
-            using (Pen beyazSerit = new Pen(Color.FromArgb(225, 248, 250, 252), Math.Max(1f, 1.3f * Zoom)))
+            using (Pen sariRefuj = new Pen(Color.FromArgb(212, 178, 72), Math.Max(1.1f, 1.6f * Zoom)))
+            using (Pen beyazSerit = new Pen(Color.FromArgb(208, 214, 218, 222), Math.Max(0.9f, 1.2f * Zoom)))
             {
                 beyazSerit.DashStyle = DashStyle.Dash;
 
@@ -4317,15 +4430,27 @@ namespace EcoGuard.Rendering
 
             g.FillPolygon(yamaFirca, dogalYama);
 
-            if (bosMu && Zoom >= 0.52f && (h1 % 4 != 0))
+            if (bosMu && Zoom >= 0.40f)
             {
-                float cr = gr + 0.25f + ((h1 % 50) * 0.01f);
-                float cc = gc + 0.25f + (((h1 >> 6) % 50) * 0.01f);
-                PointF ot = IzometrikNokta(cr, cc, 0.2f, kokX, kokY);
-                float s = Math.Max(1f, Zoom);
-                g.DrawLine(otKalem, ot.X, ot.Y, ot.X - 3.5f * s, ot.Y - 4.5f * s);
-                g.DrawLine(otKalem, ot.X, ot.Y, ot.X + 0.5f * s, ot.Y - 5.5f * s);
-                g.DrawLine(otKalem, ot.X, ot.Y, ot.X + 3.8f * s, ot.Y - 4.0f * s);
+                // Kareye hafif çim esintisi: birden fazla doğal, yumuşak ot tutamı ve ince çayır benekleri
+                float s = Math.Max(0.85f, Zoom);
+                int tutamSayisi = 2 + (h1 % 3); // Her boş karede 2-4 doğal ot tutamı
+                for (int t = 0; t < tutamSayisi; t++)
+                {
+                    int ht = ParselHash(dr, dc, 31 + t * 7);
+                    float cr = gr + 0.14f + (ht % 72) * 0.01f;
+                    float cc = gc + 0.14f + ((ht >> 7) % 72) * 0.01f;
+                    PointF ot = IzometrikNokta(cr, cc, 0.2f, kokX, kokY);
+                    Pen kal = (ht % 2 == 0) ? KoyuOtKalemi : AcikOtKalemi;
+                    g.DrawLine(kal, ot.X, ot.Y, ot.X - 2.6f * s, ot.Y - 3.6f * s);
+                    g.DrawLine(kal, ot.X, ot.Y, ot.X + 0.4f * s, ot.Y - 4.4f * s);
+                    g.DrawLine(kal, ot.X, ot.Y, ot.X + 2.8f * s, ot.Y - 3.2f * s);
+                }
+                if (h1 % 2 == 0)
+                {
+                    PointF benek = IzometrikNokta(gr + 0.2f + (h1 % 60) * 0.01f, gc + 0.2f + ((h1 >> 8) % 60) * 0.01f, 0.15f, kokX, kokY);
+                    g.FillEllipse(CayirBenekFircasi, benek.X - 3.0f * s, benek.Y - 1.5f * s, 6.0f * s, 3.0f * s);
+                }
             }
         }
 

@@ -15,6 +15,13 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\menu_arkaplan.jpg" />
     <EmbeddedResource Include="Assets\BlenderBinalar.egb" WithCulture="false" LogicalName="EcoGuard.Assets.BlenderBinalar.egb" />
+    <EmbeddedResource Include="Assets\Sprites\ev.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.ev.png" />
+    <EmbeddedResource Include="Assets\Sprites\apartman.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.apartman.png" />
+    <EmbeddedResource Include="Assets\Sprites\gokdelen.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.gokdelen.png" />
+    <EmbeddedResource Include="Assets\Sprites\polis.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.polis.png" />
+    <EmbeddedResource Include="Assets\Sprites\hastane.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.hastane.png" />
+    <EmbeddedResource Include="Assets\Sprites\agac_1.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.agac_1.png" />
+    <EmbeddedResource Include="Assets\Sprites\agac_2.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.agac_2.png" />
   </ItemGroup>
 
 </Project>
