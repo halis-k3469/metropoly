@@ -1644,6 +1644,7 @@ namespace EcoGuard.Forms
                 {
                     renderer.PanX += (e.X - sonFareKonumu.X);
                     renderer.PanY += (e.Y - sonFareKonumu.Y);
+                    renderer.KamerayiSinirla();
                     sonFareKonumu = e.Location;
                     pnlHarita.Invalidate();
                     return;
