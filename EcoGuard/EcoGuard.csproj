@@ -54,6 +54,7 @@
     <EmbeddedResource Include="Assets\Sprites\cicekli_cali.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.cicekli_cali.png" />
     <EmbeddedResource Include="Assets\Sprites\palmiye.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.palmiye.png" />
     <EmbeddedResource Include="Assets\Sprites\bank.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.bank.png" />
+    <Content Include="Assets\Plugins\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

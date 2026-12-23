@@ -138,6 +138,7 @@ namespace EcoGuard.Engine
         public HazineHesabi Hazine { get { return hazine; } }
         public BelediyeBaskani Baskan { get { return baskan; } }
         public FaturaSistemi Faturalar { get { return faturaSistemi; } }
+        public BolgelemeSistemi Bolgeleme { get; private set; }
         public List<SehirTasiti> Filo { get { return filo; } }
         public List<GorevAraci> GorevAraclari { get { return gorevAraclari; } }
         public List<Misyon> Misyonlar { get { return misyonlar; } }
@@ -201,6 +202,7 @@ namespace EcoGuard.Engine
             this.baskan.GorevTuru = 1;
 
             this.faturaSistemi = new FaturaSistemi();
+            this.Bolgeleme = new BolgelemeSistemi();
             this.filo = new List<SehirTasiti>();
             this.gorevAraclari = new List<GorevAraci>();
             this.misyonlar = new List<Misyon>();
@@ -2124,6 +2126,11 @@ namespace EcoGuard.Engine
             if (Mutluluk < 0) Mutluluk = 0;
             if (Mutluluk > 100) Mutluluk = 100;
 
+            if (Bolgeleme != null)
+            {
+                Bolgeleme.GelisimTuruCalistir(this);
+            }
+
             StringBuilder ozet = new StringBuilder();
             ozet.AppendFormat("{0} ({1} / {2} · {3}°C) — Net Bütçe: {4:+0;-0;0} EcoTL",
                 TarihMetni, MevcutMevsim, MevcutHava, SicaklikC, netKazanc);
@@ -2537,6 +2544,9 @@ namespace EcoGuard.Engine
             if (y is TrafoMerkezi) return "TRAFO";
             if (y is PeyzajSusu) return PeyzajSusu.TurKoduOlustur(((PeyzajSusu)y).AltTur);
             if (y is RuzgarTurbini) return "TURBIN";
+            if (y is Ticarethane) return "TICARET";
+            if (y is IsMerkezi) return "IS_MERKEZI";
+            if (y is SanayiAtolyesi) return "ATOLYE";
             if (y is SanayiTesisi) return "FABRIKA";
             if (y is PolisMerkezi) return "POLIS";
             if (y is ItfaiyeMerkezi) return "ITFAIYE";
@@ -2580,6 +2590,9 @@ namespace EcoGuard.Engine
                 case "PEYZAJ_PALMIYE": return new PeyzajSusu(r, c, "PALMIYE");
                 case "PEYZAJ_BANK": return new PeyzajSusu(r, c, "BANK");
                 case "TURBIN": return new RuzgarTurbini(r, c);
+                case "TICARET": return new Ticarethane(r, c);
+                case "IS_MERKEZI": return new IsMerkezi(r, c);
+                case "ATOLYE": return new SanayiAtolyesi(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
                 case "ITFAIYE": return new ItfaiyeMerkezi(r, c);
