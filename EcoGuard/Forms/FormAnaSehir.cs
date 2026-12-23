@@ -65,6 +65,11 @@ namespace EcoGuard.Forms
         private Button btnGunZamani;
         private Button btnKaydet;
         private Button btnYukle;
+        private Button btnVeriKatmani;
+        private Button btnBolgeAraci;
+        private Button btnPluginBina;
+        private Panel pnlHizliAraclar;
+        private int aktifPluginIndex = -1;
         private Button btnSolPanelGizle;
         private Button btnSolPanelAc;
         private Button btnSagPanelGizle;
@@ -412,6 +417,21 @@ namespace EcoGuard.Forms
             if (e.KeyCode == Keys.Escape)
             {
                 EscTusunuIsle();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.O)
+            {
+                VeriKatmaniDegistir();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Z)
+            {
+                BolgeAraciDegistir();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.P)
+            {
+                PluginBinaSec();
                 e.Handled = true;
             }
         }
@@ -920,9 +940,162 @@ namespace EcoGuard.Forms
             btnYukle.UseVisualStyleBackColor = false;
             btnYukle.Click += new EventHandler(btnYukle_Click);
 
+            btnVeriKatmani = new Button();
+            btnVeriKatmani.BackColor = Color.FromArgb(30, 58, 95);
+            btnVeriKatmani.FlatStyle = FlatStyle.Flat;
+            btnVeriKatmani.FlatAppearance.BorderColor = Color.FromArgb(125, 211, 252);
+            btnVeriKatmani.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            btnVeriKatmani.ForeColor = Color.FromArgb(186, 230, 253);
+            btnVeriKatmani.Size = new Size(100, 30);
+            btnVeriKatmani.Location = new Point(100, 6);
+            btnVeriKatmani.Text = "Katman [O]";
+            btnVeriKatmani.Cursor = Cursors.Hand;
+            btnVeriKatmani.UseVisualStyleBackColor = false;
+            btnVeriKatmani.Click += new EventHandler(btnVeriKatmani_Click);
+
+            btnBolgeAraci = new Button();
+            btnBolgeAraci.BackColor = Color.FromArgb(20, 83, 45);
+            btnBolgeAraci.FlatStyle = FlatStyle.Flat;
+            btnBolgeAraci.FlatAppearance.BorderColor = Color.FromArgb(134, 239, 172);
+            btnBolgeAraci.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            btnBolgeAraci.ForeColor = Color.FromArgb(187, 247, 208);
+            btnBolgeAraci.Size = new Size(88, 30);
+            btnBolgeAraci.Location = new Point(6, 6);
+            btnBolgeAraci.Text = "Bölge [Z]";
+            btnBolgeAraci.Cursor = Cursors.Hand;
+            btnBolgeAraci.UseVisualStyleBackColor = false;
+            btnBolgeAraci.Click += new EventHandler(btnBolgeAraci_Click);
+
+            btnPluginBina = new Button();
+            btnPluginBina.BackColor = Color.FromArgb(88, 28, 135);
+            btnPluginBina.FlatStyle = FlatStyle.Flat;
+            btnPluginBina.FlatAppearance.BorderColor = Color.FromArgb(216, 180, 254);
+            btnPluginBina.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            btnPluginBina.ForeColor = Color.FromArgb(243, 232, 255);
+            btnPluginBina.Size = new Size(84, 30);
+            btnPluginBina.Location = new Point(206, 6);
+            btnPluginBina.Text = "Mod [P]";
+            btnPluginBina.Cursor = Cursors.Hand;
+            btnPluginBina.UseVisualStyleBackColor = false;
+            btnPluginBina.Click += new EventHandler(btnPluginBina_Click);
+
+            // Eski pnlKaynakCubugu ModernAltHudKur() ile gizlendiği için yeni araçları
+            // haritanın sağ üstünde her zaman görünür yüzer bir çubuğa yerleştir!
+            pnlHizliAraclar = new Panel();
+            pnlHizliAraclar.Size = new Size(296, 42);
+            pnlHizliAraclar.BackColor = Color.FromArgb(210, 15, 23, 42);
+            pnlHizliAraclar.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            pnlHizliAraclar.Location = new Point(Math.Max(12, pnlHarita.Width - 310), 12);
+            pnlHizliAraclar.Controls.Add(btnBolgeAraci);
+            pnlHizliAraclar.Controls.Add(btnVeriKatmani);
+            pnlHizliAraclar.Controls.Add(btnPluginBina);
+            pnlHarita.Controls.Add(pnlHizliAraclar);
+            pnlHizliAraclar.BringToFront();
+
             pnlKaynakCubugu.Controls.Add(btnGunZamani);
             pnlKaynakCubugu.Controls.Add(btnKaydet);
             pnlKaynakCubugu.Controls.Add(btnYukle);
+        }
+
+        private void btnPluginBina_Click(object sender, EventArgs e)
+        {
+            PluginBinaSec();
+        }
+
+        private void PluginBinaSec()
+        {
+            var liste = PluginKatalogu.Tanimlar;
+            if (liste.Count == 0)
+            {
+                OyunMesaj.Bilgi(this, "Assets\\Plugins klasöründe yüklü JSON bina paketi bulunamadı.", "Eklenti (Mod)");
+                return;
+            }
+
+            aktifPluginIndex++;
+            if (aktifPluginIndex >= liste.Count)
+            {
+                aktifPluginIndex = -1;
+                aktifInsaTuru = null;
+                if (btnPluginBina != null) btnPluginBina.Text = "Mod [P]";
+                ModBannerGuncelle(null);
+            }
+            else
+            {
+                PluginBinaTanimi t = liste[aktifPluginIndex];
+                aktifInsaTuru = "PLUGIN:" + t.Id;
+                if (btnPluginBina != null) btnPluginBina.Text = t.KisaKod;
+                ModBannerGuncelle(string.Format("Eklenti Bina [{0}]: {1} ({2:N0} EcoTL) — Değiştir: P · Çıkış: ESC",
+                    t.KisaKod, t.Ad, t.Maliyet));
+            }
+            ArayuzuGuncelle();
+        }
+
+        private void btnBolgeAraci_Click(object sender, EventArgs e)
+        {
+            BolgeAraciDegistir();
+        }
+
+        private void BolgeAraciDegistir()
+        {
+            if (aktifInsaTuru == "BOLGE_R") aktifInsaTuru = "BOLGE_C";
+            else if (aktifInsaTuru == "BOLGE_C") aktifInsaTuru = "BOLGE_I";
+            else if (aktifInsaTuru == "BOLGE_I") aktifInsaTuru = "BOLGE_SIL";
+            else if (aktifInsaTuru == "BOLGE_SIL") aktifInsaTuru = null;
+            else aktifInsaTuru = "BOLGE_R";
+
+            if (btnBolgeAraci != null)
+            {
+                switch (aktifInsaTuru)
+                {
+                    case "BOLGE_R":
+                        btnBolgeAraci.Text = "Bölge: R";
+                        btnBolgeAraci.BackColor = Color.FromArgb(22, 163, 74);
+                        ModBannerGuncelle("Bölgeleme [Konut R]: Yol kenarına sol tıklayın (3x3 alan) · Değiştir: Z · Çıkış: ESC");
+                        break;
+                    case "BOLGE_C":
+                        btnBolgeAraci.Text = "Bölge: C";
+                        btnBolgeAraci.BackColor = Color.FromArgb(37, 99, 235);
+                        ModBannerGuncelle("Bölgeleme [Ticaret C]: Yol kenarına sol tıklayın (3x3 alan) · Değiştir: Z · Çıkış: ESC");
+                        break;
+                    case "BOLGE_I":
+                        btnBolgeAraci.Text = "Bölge: I";
+                        btnBolgeAraci.BackColor = Color.FromArgb(217, 119, 6);
+                        ModBannerGuncelle("Bölgeleme [Sanayi I]: Yol kenarına sol tıklayın (3x3 alan) · Değiştir: Z · Çıkış: ESC");
+                        break;
+                    case "BOLGE_SIL":
+                        btnBolgeAraci.Text = "Bölge: Sil";
+                        btnBolgeAraci.BackColor = Color.FromArgb(153, 27, 27);
+                        ModBannerGuncelle("Bölge Sil: Kaldırmak istediğiniz bölgeye sol tıklayın · Çıkış: ESC");
+                        break;
+                    default:
+                        btnBolgeAraci.Text = "Bölge [Z]";
+                        btnBolgeAraci.BackColor = Color.FromArgb(20, 83, 45);
+                        ModBannerGuncelle(null);
+                        break;
+                }
+            }
+            ArayuzuGuncelle();
+        }
+
+        private void btnVeriKatmani_Click(object sender, EventArgs e)
+        {
+            VeriKatmaniDegistir();
+        }
+
+        private void VeriKatmaniDegistir()
+        {
+            if (renderer == null) return;
+            renderer.AktifVeriKatmani = VeriKatmaniHesaplayici.SonrakiKatman(renderer.AktifVeriKatmani);
+            if (btnVeriKatmani != null)
+            {
+                btnVeriKatmani.Text = (renderer.AktifVeriKatmani == VeriKatmani.Yok)
+                    ? "Katman: Yok"
+                    : VeriKatmaniHesaplayici.KatmanAdi(renderer.AktifVeriKatmani);
+                btnVeriKatmani.BackColor = (renderer.AktifVeriKatmani == VeriKatmani.Yok)
+                    ? Color.FromArgb(30, 58, 95)
+                    : Color.FromArgb(14, 116, 144);
+            }
+            pnlHarita.Invalidate();
         }
 
         private void btnGunZamani_Click(object sender, EventArgs e)
@@ -1490,7 +1663,13 @@ namespace EcoGuard.Forms
                 "S");
 
             int bildirimX = 646;
-            int bildirimSagSinir = (btnGunZamani != null) ? btnGunZamani.Left : btnSebekeYukselt.Left;
+            int bildirimSagSinir = (btnPluginBina != null)
+                ? btnPluginBina.Left
+                : ((btnBolgeAraci != null)
+                    ? btnBolgeAraci.Left
+                    : ((btnVeriKatmani != null)
+                        ? btnVeriKatmani.Left
+                        : ((btnGunZamani != null) ? btnGunZamani.Left : btnSebekeYukselt.Left)));
             int bildirimW = bildirimSagSinir - bildirimX - 10;
             if (bildirimW > 120)
             {
@@ -1989,6 +2168,45 @@ namespace EcoGuard.Forms
 
             if (!string.IsNullOrEmpty(aktifInsaTuru))
             {
+                if (aktifInsaTuru.StartsWith("PLUGIN:"))
+                {
+                    string pid = aktifInsaTuru.Substring("PLUGIN:".Length);
+                    PluginBinaTanimi tanim = PluginKatalogu.Bul(pid);
+                    if (tanim != null)
+                    {
+                        PluginYapi py = new PluginYapi(tanim, r, c);
+                        string pluginMesaj = motor.YapiInsaEt(py);
+                        if (pluginMesaj.Contains("gereklidir") || pluginMesaj.Contains("uygun değil"))
+                        {
+                            OyunMesaj.Uyari(this, pluginMesaj, tanim.Ad);
+                        }
+                        seciliSatir = r;
+                        seciliSutun = c;
+                        ArayuzuGuncelle();
+                    }
+                    return;
+                }
+
+                if (aktifInsaTuru.StartsWith("BOLGE_") && motor.Bolgeleme != null)
+                {
+                    BolgeTipi tip = (aktifInsaTuru == "BOLGE_R") ? BolgeTipi.Konut
+                        : (aktifInsaTuru == "BOLGE_C") ? BolgeTipi.Ticaret
+                        : (aktifInsaTuru == "BOLGE_I") ? BolgeTipi.Sanayi
+                        : BolgeTipi.Yok;
+                    for (int dr = -1; dr <= 1; dr++)
+                    {
+                        for (int dc = -1; dc <= 1; dc++)
+                        {
+                            motor.Bolgeleme.BolgeAyarla(motor, r + dr, c + dc, tip);
+                        }
+                    }
+                    motor.Bolgeleme.TalepleriHesapla(motor);
+                    seciliSatir = r;
+                    seciliSutun = c;
+                    ArayuzuGuncelle();
+                    return;
+                }
+
                 if (aktifInsaTuru == "BORU")
                 {
                     bool butceUyarisi = false;

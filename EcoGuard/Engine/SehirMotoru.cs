@@ -138,6 +138,7 @@ namespace EcoGuard.Engine
         public HazineHesabi Hazine { get { return hazine; } }
         public BelediyeBaskani Baskan { get { return baskan; } }
         public FaturaSistemi Faturalar { get { return faturaSistemi; } }
+        public BolgelemeSistemi Bolgeleme { get; private set; }
         public List<SehirTasiti> Filo { get { return filo; } }
         public List<GorevAraci> GorevAraclari { get { return gorevAraclari; } }
         public List<Misyon> Misyonlar { get { return misyonlar; } }
@@ -201,6 +202,7 @@ namespace EcoGuard.Engine
             this.baskan.GorevTuru = 1;
 
             this.faturaSistemi = new FaturaSistemi();
+            this.Bolgeleme = new BolgelemeSistemi();
             this.filo = new List<SehirTasiti>();
             this.gorevAraclari = new List<GorevAraci>();
             this.misyonlar = new List<Misyon>();
@@ -2123,6 +2125,11 @@ namespace EcoGuard.Engine
             if (SuDengesi < 0) Mutluluk -= 3.5;
             if (Mutluluk < 0) Mutluluk = 0;
             if (Mutluluk > 100) Mutluluk = 100;
+
+            if (Bolgeleme != null)
+            {
+                Bolgeleme.GelisimTuruCalistir(this);
+            }
 
             StringBuilder ozet = new StringBuilder();
             ozet.AppendFormat("{0} ({1} / {2} · {3}°C) — Net Bütçe: {4:+0;-0;0} EcoTL",

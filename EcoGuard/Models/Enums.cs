@@ -73,4 +73,24 @@ namespace EcoGuard.Models
         Aksam,
         Gece
     }
+
+    // Harita üzerinde açılabilen veri katmanı (ısı haritası / overlay) modları
+    public enum VeriKatmani
+    {
+        Yok = 0,
+        Su = 1,
+        Kirlilik = 2,
+        AraziDegeri = 3,
+        Trafik = 4,
+        GuvenlikKapsama = 5
+    }
+
+    // TheoTown tarzı R/C/I bölgeleme tipleri
+    public enum BolgeTipi
+    {
+        Yok = 0,
+        Konut = 1,
+        Ticaret = 2,
+        Sanayi = 3
+    }
 }
