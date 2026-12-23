@@ -29,7 +29,6 @@ namespace EcoGuard.Forms
         private int seciliSutun;
         private int fareSatir;
         private int fareSutun;
-        private bool guvenlikTestSirasiHirsizlik;
         private int testOlaySayaci = -1;
 
         // 3D Kamera sol tık basılı sürükleme (Pan) durumu
@@ -37,6 +36,12 @@ namespace EcoGuard.Forms
         private bool suruklendiMi;
         private Point ilkBasmaKonumu;
         private Point sonFareKonumu;
+
+        // Orta fare tuşu (tekerlek) basarak / sürükleyerek 90° ada döndürme durumu
+        private bool ortaTusBasili;
+        private bool ortaTusSuruklendi;
+        private int ortaIlkX;
+        private int ortaSonAdimX;
 
         // Cities: Skylines tarzı sağ tık eksen kilitli (tek hat) yol döşeme durumu
         private bool sagTusBasili;
@@ -73,6 +78,23 @@ namespace EcoGuard.Forms
         private string sonGunlukIlkSatir;
         private int sonGunlukSayisi;
 
+        // Cities: Skylines II tarzı modern alt HUD, açılır kategori şeridi ve yüzer bina kartı
+        private AltHudKontrolu altHud;
+        private Panel pnlKategoriAltMenu;
+        private Label lblUstModBanner;
+        private Panel pnlSeciliBinaKarti;
+        private Label lblKartBaslik;
+        private Label lblKartBilgi;
+        private Button btnKartYukselt;
+        private Button btnKartOnar;
+        private Button btnKartOzel;
+        private Button btnKartYik;
+        private int mevcutOyunHizi = 1;
+        private double oncekiTurButce;
+        private int oncekiTurNufus;
+        private double sonTurButceFarki;
+        private int sonTurNufusFarki;
+
         public FormAnaSehir(SehirMotoru motor)
         {
             InitializeComponent();
@@ -83,7 +105,6 @@ namespace EcoGuard.Forms
             this.seciliSutun = -1;
             this.fareSatir = -1;
             this.fareSutun = -1;
-            this.guvenlikTestSirasiHirsizlik = true;
             this.solTusBasili = false;
             this.suruklendiMi = false;
 
@@ -191,7 +212,459 @@ namespace EcoGuard.Forms
             // Sağ üst/araç çubuğuna Gece/Gündüz, Kaydet ve Yükle butonlarını yerleştir
             UstYardimciButonlariOlustur();
 
+            // Cities: Skylines II tarzı tam ekran harita + 2 katmanlı modern alt HUD
+            ModernAltHudKur();
+
             ArayuzuGuncelle();
+        }
+
+        private void ModernAltHudKur()
+        {
+            oncekiTurButce = motor.Butce;
+            oncekiTurNufus = motor.Nufus;
+            sonTurButceFarki = 0;
+            sonTurNufusFarki = 0;
+
+            this.SuspendLayout();
+            // Eski üst, sol ve sağ panelleri gizle (Görevler ve Canlı Günlük tamamen kapalı kalır)
+            pnlUstHud.Visible = false;
+            pnlKaynakCubugu.Visible = false;
+            pnlSolInsa.Visible = false;
+            lblHaritaModBilgi.Visible = false;
+            pnlSagKontrol.Visible = false;
+            grpMisyonlar.Visible = false;
+            grpGunluk.Visible = false;
+            if (btnSolPanelAc != null) btnSolPanelAc.Visible = false;
+            if (btnSagPanelAc != null) btnSagPanelAc.Visible = false;
+
+            // WinForms dock sırası: en yüksek indeks (SendToBack) İLK dock edilir ve tüm genişliği alır.
+            // pnlOrtaKapsayici (BringToFront, Dock=Fill) ise altHud'un TAM üstündeki alanı doldurur.
+            altHud = new AltHudKontrolu();
+            altHud.KategoriSecildi += new Action<string>(AltHud_KategoriSecildi);
+            altHud.AracSecildi += new Action<string>(AltHud_AracSecildi);
+            altHud.EylemTiklandi += new Action<string>(AltHud_EylemTiklandi);
+            this.Controls.Add(altHud);
+            altHud.SendToBack();
+            pnlOrtaKapsayici.BringToFront();
+            this.ResumeLayout(true);
+            this.PerformLayout();
+
+            // Kategoriye tıklanınca alt HUD'un hemen üstünde açılan modern araç şeridi
+            pnlKategoriAltMenu = new Panel();
+            pnlKategoriAltMenu.BackColor = Color.FromArgb(18, 30, 40);
+            pnlKategoriAltMenu.Height = 62;
+            pnlKategoriAltMenu.Width = 420;
+            pnlKategoriAltMenu.Visible = false;
+            pnlKategoriAltMenu.Paint += new PaintEventHandler(pnlKategoriAltMenu_Paint);
+            pnlHarita.Controls.Add(pnlKategoriAltMenu);
+            pnlKategoriAltMenu.BringToFront();
+
+            // Aktif inşa modu veya uyarı için üstte ince yüzer bilgi şeridi
+            lblUstModBanner = new Label();
+            lblUstModBanner.AutoSize = false;
+            lblUstModBanner.Height = 30;
+            lblUstModBanner.Width = 560;
+            lblUstModBanner.BackColor = Color.FromArgb(15, 29, 40);
+            lblUstModBanner.ForeColor = Color.FromArgb(94, 234, 212);
+            lblUstModBanner.Font = new Font("Segoe UI", 8.75F, FontStyle.Bold);
+            lblUstModBanner.TextAlign = ContentAlignment.MiddleCenter;
+            lblUstModBanner.BorderStyle = BorderStyle.FixedSingle;
+            lblUstModBanner.Visible = false;
+            pnlHarita.Controls.Add(lblUstModBanner);
+            lblUstModBanner.BringToFront();
+
+            // Eski beyaz sağ panel yerine koyu, kompakt, yüzer Seçili Bina Kartı
+            // (Dock değiştirmediği için açılıp kapandığında alt HUD ve harita ASLA bozulmaz)
+            SeciliBinaKartiniOlustur();
+
+            pnlHarita.Resize += new EventHandler(pnlHarita_ResizeModernHud);
+
+            // ESC tuşu ile inşa modundan, alt menüden ve karttan çık
+            this.KeyPreview = true;
+            this.KeyDown += new KeyEventHandler(FormAnaSehir_KeyDown);
+        }
+
+        private void pnlKategoriAltMenu_Paint(object sender, PaintEventArgs e)
+        {
+            using (Pen p = new Pen(Color.FromArgb(94, 234, 212), 1.5f))
+            {
+                e.Graphics.DrawRectangle(p, 0, 0, pnlKategoriAltMenu.Width - 1, pnlKategoriAltMenu.Height - 1);
+            }
+        }
+
+        private void SeciliBinaKartiniOlustur()
+        {
+            pnlSeciliBinaKarti = new Panel();
+            pnlSeciliBinaKarti.BackColor = Color.FromArgb(17, 29, 39);
+            pnlSeciliBinaKarti.Size = new Size(272, 224);
+            pnlSeciliBinaKarti.Location = new Point(Math.Max(12, pnlHarita.Width - 284), 74);
+            pnlSeciliBinaKarti.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            pnlSeciliBinaKarti.Visible = false;
+            pnlSeciliBinaKarti.Paint += new PaintEventHandler(pnlSeciliBinaKarti_Paint);
+
+            Panel pnlKartBaslik = new Panel();
+            pnlKartBaslik.BackColor = Color.FromArgb(24, 41, 55);
+            pnlKartBaslik.Location = new Point(1, 1);
+            pnlKartBaslik.Size = new Size(pnlSeciliBinaKarti.Width - 2, 34);
+            pnlSeciliBinaKarti.Controls.Add(pnlKartBaslik);
+
+            lblKartBaslik = new Label();
+            lblKartBaslik.Text = "SEÇİLİ PARSEL / BİNA";
+            lblKartBaslik.Font = new Font("Segoe UI", 8.75F, FontStyle.Bold);
+            lblKartBaslik.ForeColor = Color.FromArgb(94, 234, 212);
+            lblKartBaslik.Location = new Point(10, 7);
+            lblKartBaslik.Size = new Size(218, 20);
+            lblKartBaslik.AutoEllipsis = true;
+            pnlKartBaslik.Controls.Add(lblKartBaslik);
+
+            Button btnKartKapat = new Button();
+            btnKartKapat.Text = "✕";
+            btnKartKapat.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            btnKartKapat.ForeColor = Color.FromArgb(226, 232, 240);
+            btnKartKapat.BackColor = Color.FromArgb(35, 53, 68);
+            btnKartKapat.FlatStyle = FlatStyle.Flat;
+            btnKartKapat.FlatAppearance.BorderColor = Color.FromArgb(62, 85, 104);
+            btnKartKapat.FlatAppearance.BorderSize = 1;
+            btnKartKapat.Size = new Size(26, 24);
+            btnKartKapat.Location = new Point(pnlKartBaslik.Width - 33, 5);
+            btnKartKapat.Cursor = Cursors.Hand;
+            btnKartKapat.UseVisualStyleBackColor = false;
+            btnKartKapat.Click += new EventHandler(btnKartKapat_Click);
+            pnlKartBaslik.Controls.Add(btnKartKapat);
+
+            lblKartBilgi = new Label();
+            lblKartBilgi.BackColor = Color.FromArgb(12, 21, 29);
+            lblKartBilgi.ForeColor = Color.FromArgb(226, 232, 240);
+            lblKartBilgi.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            lblKartBilgi.Location = new Point(10, 44);
+            lblKartBilgi.Size = new Size(252, 96);
+            lblKartBilgi.Padding = new Padding(8, 6, 8, 6);
+            lblKartBilgi.Text = "Haritadan bir bina veya yola tıklayarak inceleyin.";
+            pnlSeciliBinaKarti.Controls.Add(lblKartBilgi);
+
+            btnKartYukselt = KartButonOlustur("Kat Yükselt", new Point(10, 148), new Size(122, 31), Color.FromArgb(29, 78, 137), new EventHandler(btnYukselt_Click));
+            btnKartOnar = KartButonOlustur("Onar (%100)", new Point(140, 148), new Size(122, 31), Color.FromArgb(21, 128, 61), new EventHandler(btnOnar_Click));
+            btnKartOzel = KartButonOlustur("Özel Eylem", new Point(10, 184), new Size(122, 31), Color.FromArgb(107, 33, 168), new EventHandler(btnOzelEylem_Click));
+            btnKartYik = KartButonOlustur("Yık / Kaldır", new Point(140, 184), new Size(122, 31), Color.FromArgb(153, 27, 27), new EventHandler(btnYik_Click));
+
+            pnlSeciliBinaKarti.Controls.Add(btnKartYukselt);
+            pnlSeciliBinaKarti.Controls.Add(btnKartOnar);
+            pnlSeciliBinaKarti.Controls.Add(btnKartOzel);
+            pnlSeciliBinaKarti.Controls.Add(btnKartYik);
+
+            pnlHarita.Controls.Add(pnlSeciliBinaKarti);
+            pnlSeciliBinaKarti.BringToFront();
+        }
+
+        private void pnlSeciliBinaKarti_Paint(object sender, PaintEventArgs e)
+        {
+            using (Pen p = new Pen(Color.FromArgb(72, 112, 134), 1.5f))
+            {
+                e.Graphics.DrawRectangle(p, 0, 0, pnlSeciliBinaKarti.Width - 1, pnlSeciliBinaKarti.Height - 1);
+            }
+        }
+
+        private Button KartButonOlustur(string yazi, Point konum, Size boyut, Color arkaRenk, EventHandler tiklama)
+        {
+            Button b = new Button();
+            b.Text = yazi;
+            b.Location = konum;
+            b.Size = boyut;
+            b.BackColor = arkaRenk;
+            b.ForeColor = Color.White;
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderColor = Color.FromArgb(94, 130, 152);
+            b.FlatAppearance.BorderSize = 1;
+            b.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            b.Cursor = Cursors.Hand;
+            b.UseVisualStyleBackColor = false;
+            b.Click += tiklama;
+            return b;
+        }
+
+        private void btnKartKapat_Click(object sender, EventArgs e)
+        {
+            pnlSeciliBinaKarti.Visible = false;
+            ArayuzuGuncelle();
+        }
+
+        private void pnlHarita_ResizeModernHud(object sender, EventArgs e)
+        {
+            if (lblUstModBanner != null && lblUstModBanner.Visible)
+            {
+                lblUstModBanner.Location = new Point(Math.Max(12, (pnlHarita.Width - lblUstModBanner.Width) / 2), 10);
+            }
+            if (pnlKategoriAltMenu != null && pnlKategoriAltMenu.Visible && altHud != null && !string.IsNullOrEmpty(altHud.AktifKategoriId))
+            {
+                KategoriAltMenuKonumlandir(altHud.AktifKategoriId);
+            }
+            if (pnlSeciliBinaKarti != null)
+            {
+                pnlSeciliBinaKarti.Location = new Point(Math.Max(12, pnlHarita.Width - pnlSeciliBinaKarti.Width - 12), 74);
+            }
+        }
+
+        private void FormAnaSehir_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                aktifInsaTuru = null;
+                if (pnlKategoriAltMenu != null) pnlKategoriAltMenu.Visible = false;
+                if (altHud != null) altHud.AktifKategoriId = null;
+                ModBannerGuncelle(null);
+                ArayuzuGuncelle();
+            }
+        }
+
+        private void ModBannerGuncelle(string metin)
+        {
+            if (lblUstModBanner == null) return;
+            if (string.IsNullOrEmpty(metin))
+            {
+                lblUstModBanner.Visible = false;
+            }
+            else
+            {
+                lblUstModBanner.Text = metin;
+                lblUstModBanner.Width = Math.Min(pnlHarita.Width - 40, Math.Max(360, TextRenderer.MeasureText(metin, lblUstModBanner.Font).Width + 36));
+                lblUstModBanner.Location = new Point(Math.Max(12, (pnlHarita.Width - lblUstModBanner.Width) / 2), 10);
+                lblUstModBanner.Visible = true;
+                lblUstModBanner.BringToFront();
+            }
+        }
+
+        private void AltHud_KategoriSecildi(string kategoriId)
+        {
+            if (string.IsNullOrEmpty(kategoriId))
+            {
+                pnlKategoriAltMenu.Visible = false;
+                return;
+            }
+
+            pnlKategoriAltMenu.Controls.Clear();
+            int x = 10;
+
+            if (kategoriId == "KAT_YOL")
+            {
+                x = AltMenuKartiEkle("YOL_TEK", "Tek Şeritli Yol", "60 EcoTL", Color.FromArgb(100, 116, 139), x, false);
+                x = AltMenuKartiEkle("YOL_CIFT", "Çift Şeritli Bulvar", "140 EcoTL", Color.FromArgb(234, 179, 8), x, false);
+            }
+            else if (kategoriId == "KAT_KONUT")
+            {
+                x = AltMenuKartiEkle("EV", "Müstakil Ev", "450 EcoTL", Color.FromArgb(56, 189, 248), x, false);
+                x = AltMenuKartiEkle("APARTMAN", "Eko Apartman", "950 EcoTL", Color.FromArgb(37, 99, 235), x, false);
+                x = AltMenuKartiEkle("GOKDELEN", "Gökdelen", "1600 EcoTL", Color.FromArgb(99, 102, 241), x, false);
+            }
+            else if (kategoriId == "KAT_ALTYAPI")
+            {
+                string sebMaliyet = motor.SebekeSeviyesi < 6
+                    ? string.Format("Sv.{0}->Sv.{1} ({2:F0})", motor.SebekeSeviyesi, motor.SebekeSeviyesi + 1, motor.SebekeYukseltmeMaliyetiHesapla())
+                    : "Maks. Sv.6";
+                x = AltMenuKartiEkle("SEBEKE_YUKSELT", "Şebeke Güçlendir", sebMaliyet, Color.FromArgb(14, 165, 233), x, true);
+                x = AltMenuKartiEkle("DONUSUM", "Geri Dönüşüm", "850 EcoTL", Color.FromArgb(34, 197, 94), x, false);
+            }
+            else if (kategoriId == "KAT_GUVENLIK")
+            {
+                x = AltMenuKartiEkle("POLIS", "Polis Merkezi", "1000 EcoTL", Color.FromArgb(59, 130, 246), x, false);
+                x = AltMenuKartiEkle("ITFAIYE", "İtfaiye Merkezi", "900 EcoTL", Color.FromArgb(220, 38, 38), x, false);
+                x = AltMenuKartiEkle("ASKERI", "Askeri Komutanlık", "1500 EcoTL", Color.FromArgb(22, 163, 74), x, false);
+                x = AltMenuKartiEkle("GUVENLIK_TEST", "Olay Test Et", "Hırsız/Yangın", Color.FromArgb(245, 158, 11), x, true);
+            }
+
+            pnlKategoriAltMenu.Width = x + 6;
+            KategoriAltMenuKonumlandir(kategoriId);
+            pnlKategoriAltMenu.Visible = true;
+            pnlKategoriAltMenu.BringToFront();
+        }
+
+        private void KategoriAltMenuKonumlandir(string kategoriId)
+        {
+            Point hudMerkez = altHud.KategoriMerkezEkranda(kategoriId);
+            Point ekranKonum = altHud.PointToScreen(hudMerkez);
+            Point haritaKonum = pnlHarita.PointToClient(ekranKonum);
+
+            int sol = haritaKonum.X - pnlKategoriAltMenu.Width / 2;
+            if (sol < 10) sol = 10;
+            if (sol + pnlKategoriAltMenu.Width > pnlHarita.Width - 10)
+            {
+                sol = Math.Max(10, pnlHarita.Width - pnlKategoriAltMenu.Width - 10);
+            }
+            pnlKategoriAltMenu.Location = new Point(sol, Math.Max(10, pnlHarita.Height - pnlKategoriAltMenu.Height - 10));
+        }
+
+        private int AltMenuKartiEkle(string kod, string baslik, string altYazi, Color vurgu, int x, bool eylemMi)
+        {
+            Button btn = new Button();
+            bool secili = (!eylemMi && aktifInsaTuru == kod);
+            btn.BackColor = secili ? Color.FromArgb(20, 83, 102) : Color.FromArgb(26, 42, 56);
+            btn.ForeColor = Color.White;
+            btn.FlatStyle = FlatStyle.Flat;
+            btn.FlatAppearance.BorderColor = secili ? Color.FromArgb(94, 234, 212) : vurgu;
+            btn.FlatAppearance.BorderSize = secili ? 2 : 1;
+            btn.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold);
+            btn.Size = new Size(138, 46);
+            btn.Location = new Point(x, 8);
+            btn.Text = baslik + "\r\n" + altYazi;
+            btn.Cursor = Cursors.Hand;
+            btn.UseVisualStyleBackColor = false;
+            btn.Tag = kod;
+
+            if (eylemMi)
+            {
+                btn.Click += new EventHandler(AltMenuEylem_Click);
+            }
+            else
+            {
+                btn.Click += new EventHandler(AltMenuArac_Click);
+            }
+
+            pnlKategoriAltMenu.Controls.Add(btn);
+            return x + btn.Width + 8;
+        }
+
+        private void AltMenuArac_Click(object sender, EventArgs e)
+        {
+            Button b = (Button)sender;
+            string kod = b.Tag.ToString();
+            AltHud_AracSecildi(kod);
+            if (altHud != null && !string.IsNullOrEmpty(altHud.AktifKategoriId))
+            {
+                AltHud_KategoriSecildi(altHud.AktifKategoriId);
+            }
+        }
+
+        private void AltMenuEylem_Click(object sender, EventArgs e)
+        {
+            Button b = (Button)sender;
+            AltHud_EylemTiklandi(b.Tag.ToString());
+        }
+
+        private string AracTurkceAdi(string kod)
+        {
+            switch (kod)
+            {
+                case "EV": return "Müstakil Ev (450 EcoTL)";
+                case "APARTMAN": return "Eko Apartman (950 EcoTL)";
+                case "GOKDELEN": return "Gökdelen (1600 EcoTL)";
+                case "OKUL": return "Okul & Sağlık (1100 EcoTL)";
+                case "PARK": return "Sosyal Yaşam Parkı (400 EcoTL)";
+                case "DONUSUM": return "Geri Dönüşüm (850 EcoTL)";
+                case "FABRIKA": return "Sanayi Tesisi (1200 EcoTL)";
+                case "POLIS": return "Polis Merkezi (1000 EcoTL)";
+                case "ITFAIYE": return "İtfaiye Merkezi (900 EcoTL)";
+                case "ASKERI": return "Askeri Komutanlık (1500 EcoTL)";
+                default: return kod;
+            }
+        }
+
+        private void AltHud_AracSecildi(string kod)
+        {
+            if (kod == "INCELE")
+            {
+                aktifInsaTuru = null;
+                if (pnlKategoriAltMenu != null) pnlKategoriAltMenu.Visible = false;
+                ModBannerGuncelle(null);
+                ArayuzuGuncelle();
+                return;
+            }
+
+            aktifInsaTuru = kod;
+            if (kod == "SIL")
+            {
+                if (pnlKategoriAltMenu != null) pnlKategoriAltMenu.Visible = false;
+                ModBannerGuncelle("Yık / Kaldır Modu: Silmek istediğiniz bina veya yola tıklayın (%100 iade) · Çıkış: ESC");
+            }
+            else if (kod == "YOL_CIFT")
+            {
+                ModBannerGuncelle("Çift Şeritli Bulvar: Sağ tık basılı tutup düz hat boyunca sürükleyin · Çıkış: ESC");
+            }
+            else if (kod == "YOL_TEK")
+            {
+                ModBannerGuncelle("Tek Şeritli Yol: Sağ tık basılı tutup düz hat boyunca sürükleyin · Çıkış: ESC");
+            }
+            else
+            {
+                if (kod == "OKUL" || kod == "PARK" || kod == "FABRIKA")
+                {
+                    if (pnlKategoriAltMenu != null) pnlKategoriAltMenu.Visible = false;
+                }
+                ModBannerGuncelle("İnşa Modu: " + AracTurkceAdi(kod) + " — Boş yeşil alana sol tıklayın · Çıkış: ESC");
+            }
+            ArayuzuGuncelle();
+        }
+
+        private void AltHud_EylemTiklandi(string eylem)
+        {
+            if (eylem == "HIZ_0" || eylem == "HIZ_1" || eylem == "HIZ_2" || eylem == "HIZ_3")
+            {
+                int yeniHiz = 1;
+                if (eylem == "HIZ_0") yeniHiz = 0;
+                else if (eylem == "HIZ_1") yeniHiz = 1;
+                else if (eylem == "HIZ_2") yeniHiz = 2;
+                else if (eylem == "HIZ_3") yeniHiz = 3;
+
+                if (tmrOtoSim.Enabled) tmrOtoSim.Stop();
+                motor.OyunHiziAyarla(yeniHiz);
+                mevcutOyunHizi = motor.OyunHizi;
+                ArayuzuGuncelle();
+            }
+            else if (eylem == "OTOSIM")
+            {
+                if (tmrOtoSim.Enabled) tmrOtoSim.Stop();
+                int yeniHiz = motor.DuraklatildiMi ? 1 : 0;
+                motor.OyunHiziAyarla(yeniHiz);
+                mevcutOyunHizi = motor.OyunHizi;
+                ArayuzuGuncelle();
+            }
+            else if (eylem == "SONRAKI_TUR")
+            {
+                btnSonrakiTur_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "SEBEKE_YUKSELT")
+            {
+                btnSebekeYukselt_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "GUVENLIK_TEST")
+            {
+                btnGuvenlikTest_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "EKONOMI")
+            {
+                btnEkonomiForm_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "ODEME")
+            {
+                btnSanalOdemeForm_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "ANALIZ")
+            {
+                btnSorguForm_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "YOLHARITASI")
+            {
+                btnEkipYolHaritasi_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "GUNZAMANI")
+            {
+                btnGunZamani_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "KAYDET")
+            {
+                btnKaydet_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "YUKLE")
+            {
+                btnYukle_Click(this, EventArgs.Empty);
+            }
+            else if (eylem == "SAGPANEL" || eylem == "BINAKARTI")
+            {
+                if (pnlSeciliBinaKarti != null)
+                {
+                    pnlSeciliBinaKarti.Visible = !pnlSeciliBinaKarti.Visible;
+                    if (pnlSeciliBinaKarti.Visible) pnlSeciliBinaKarti.BringToFront();
+                }
+                ArayuzuGuncelle();
+            }
         }
 
         private void SolVeSagPanelGizlemeKontrolleriniOlustur()
@@ -282,16 +755,21 @@ namespace EcoGuard.Forms
         private void btnSagPanelGizle_Click(object sender, EventArgs e)
         {
             pnlSagKontrol.Visible = false;
-            btnSagPanelAc.Location = new Point(pnlHarita.Width - 28, 66);
-            btnSagPanelAc.Visible = true;
-            pnlHarita.Invalidate();
+            if (btnSagPanelAc != null) btnSagPanelAc.Visible = false;
+            ArayuzuGuncelle();
         }
 
         private void btnSagPanelAc_Click(object sender, EventArgs e)
         {
-            pnlSagKontrol.Visible = true;
-            btnSagPanelAc.Visible = false;
-            pnlHarita.Invalidate();
+            // Eski beyaz sağ panel kalıcı olarak gizli tutulur; yerine yüzer koyu bina kartı açılır.
+            pnlSagKontrol.Visible = false;
+            if (btnSagPanelAc != null) btnSagPanelAc.Visible = false;
+            if (pnlSeciliBinaKarti != null)
+            {
+                pnlSeciliBinaKarti.Visible = true;
+                pnlSeciliBinaKarti.BringToFront();
+            }
+            ArayuzuGuncelle();
         }
 
         private void UstYardimciButonlariOlustur()
@@ -380,8 +858,11 @@ namespace EcoGuard.Forms
                     {
                         SehirMotoru yuklenen = SehirMotoru.OyunuYukle(ofd.FileName);
                         this.motor = yuklenen;
+                        this.mevcutOyunHizi = yuklenen.OyunHizi;
+                        if (tmrOtoSim.Enabled) tmrOtoSim.Stop();
                         this.seciliSatir = -1;
                         this.seciliSutun = -1;
+                        if (pnlSeciliBinaKarti != null) pnlSeciliBinaKarti.Visible = false;
                         this.renderer.TrafikSifirla();
                         ArayuzuGuncelle();
                         MessageBox.Show("Kayıtlı şehir başarıyla yüklendi!\r\n" + yuklenen.Baskan.SehirAdi,
@@ -445,21 +926,51 @@ namespace EcoGuard.Forms
             sonAnimSn = simdiSn;
             // Pencere sürükleme / duraklama sonrası sıçramayı önlemek için üst sınır
             if (dt <= 0.0 || dt > 0.10) dt = 0.030;
-            float fdt = (float)dt;
 
-            // Araç hareketleri her karede (~33 FPS) gerçek deltaTime ile akıcı ilerler
-            renderer.SivilTrafigiGuncelle(motor, fdt);
-            bool aracDurumDegisti = motor.GorevAraclariniGuncelle(fdt);
+            // Kamera yörünge dönüşü oyun duraklatıldığında da yumuşakça ilerler
+            renderer.KamerayiGuncelle((float)dt);
 
-            // Eski 90ms bazlı sayaç ve çevre animasyonları (polis devriye, yıkıntı yeşermesi, dalga/alev hızı) aynı hızda kalır
-            sabitTickBirikim += dt;
-            while (sabitTickBirikim >= 0.090)
+            mevcutOyunHizi = motor.OyunHizi;
+            bool aracDurumDegisti = false;
+            bool gunDegisti = false;
+            double oncekiB = motor.Butce;
+            int oncekiN = motor.Nufus;
+
+            bool zamanDegisti = motor.GercekZamanliGuncelle(dt, out gunDegisti);
+            if (gunDegisti)
             {
-                sabitTickBirikim -= 0.090;
-                renderer.AnimasyonIlerlet();
-                if (motor.AracVeAcilDurumlariGuncelle(renderer.AnimasyonAdimi))
+                sonTurButceFarki = motor.Butce - oncekiB;
+                sonTurNufusFarki = motor.Nufus - oncekiN;
+                aracDurumDegisti = true;
+            }
+            else if (zamanDegisti && altHud != null)
+            {
+                bool kartAcik = (pnlSeciliBinaKarti != null && pnlSeciliBinaKarti.Visible);
+                altHud.DurumuGuncelle(motor, mevcutOyunHizi, HudZamanMetniOlustur(), aktifInsaTuru, kartAcik, sonTurButceFarki, sonTurNufusFarki);
+            }
+
+            if (!motor.DuraklatildiMi)
+            {
+                double simDt = dt * motor.OyunHizi;
+                float simFdt = (float)simDt;
+
+                // Araç hareketleri gerçek zamanlı oyun hızına (1x/2x/3x) göre akıcı ilerler
+                renderer.SivilTrafigiGuncelle(motor, simFdt);
+                if (motor.GorevAraclariniGuncelle(simFdt))
                 {
                     aracDurumDegisti = true;
+                }
+
+                // 90ms bazlı sayaç ve çevre animasyonları (polis devriye, yıkıntı yeşermesi, dalga/alev hızı)
+                sabitTickBirikim += simDt;
+                while (sabitTickBirikim >= 0.090)
+                {
+                    sabitTickBirikim -= 0.090;
+                    renderer.AnimasyonIlerlet();
+                    if (motor.AracVeAcilDurumlariGuncelle(renderer.AnimasyonAdimi))
+                    {
+                        aracDurumDegisti = true;
+                    }
                 }
             }
 
@@ -468,8 +979,12 @@ namespace EcoGuard.Forms
                 ArayuzuGuncelle();
             }
 
-            bool tamamlananOldu;
-            bool insaatAktif = motor.InsaatlariGuncelle(40.0 * dt, out tamamlananOldu);
+            bool tamamlananOldu = false;
+            bool insaatAktif = false;
+            if (!motor.DuraklatildiMi)
+            {
+                insaatAktif = motor.InsaatlariGuncelle(40.0 * dt * motor.OyunHizi, out tamamlananOldu);
+            }
             if (tamamlananOldu)
             {
                 ArayuzuGuncelle();
@@ -485,8 +1000,10 @@ namespace EcoGuard.Forms
                     {
                         sonSeciliInsaatKodu = s.Kod;
                         sonInsaatYuzdeTam = yuzdeTam;
-                        lblSeciliBilgi.Text = string.Format("{0} ({1}) — Parsel [{2},{3}]\r\nDurum: ŞANTİYE İNŞAATI DEVAM EDİYOR (%{4})\r\nİskele ve vinç kuruldu, yaklaşık 2-3 sn içinde tamamlanır.",
+                        string insaatMesaj = string.Format("{0} ({1}) — Parsel [{2},{3}]\r\nDurum: ŞANTİYE İNŞAATI DEVAM EDİYOR (%{4})\r\nİskele ve vinç kuruldu, yaklaşık 2-3 sn içinde tamamlanır.",
                             s.Ad, s.Kod, s.Satir + 1, s.Sutun + 1, yuzdeTam);
+                        lblSeciliBilgi.Text = insaatMesaj;
+                        if (lblKartBilgi != null) lblKartBilgi.Text = insaatMesaj;
                     }
                 }
             }
@@ -637,8 +1154,38 @@ namespace EcoGuard.Forms
             MisyonListesiniGuncelle();
             GunlukListesiniGuncelle();
 
+            if (pnlSeciliBinaKarti != null)
+            {
+                lblKartBilgi.Text = lblSeciliBilgi.Text;
+                btnKartYukselt.Enabled = btnYukselt.Enabled;
+                btnKartYukselt.Text = btnYukselt.Text;
+                btnKartOnar.Enabled = btnOnar.Enabled;
+                btnKartOzel.Enabled = btnOzelEylem.Enabled;
+                btnKartYik.Enabled = btnYik.Enabled;
+                lblKartBaslik.Text = (secili != null)
+                    ? secili.Ad.ToUpper()
+                    : (seciliArazi == AraziTipi.TekSeritliYol ? "TEK ŞERİTLİ YOL"
+                    : (seciliArazi == AraziTipi.CiftSeritliYol ? "ÇİFT ŞERİTLİ BULVAR"
+                    : (seciliArazi == AraziTipi.YikilmisBinaTopragi ? "ENKAZ ALANI" : "SEÇİLİ PARSEL / BİNA")));
+            }
+
             pnlKaynakCubugu.Invalidate();
             pnlHarita.Invalidate();
+            if (altHud != null)
+            {
+                bool kartAcik = (pnlSeciliBinaKarti != null && pnlSeciliBinaKarti.Visible);
+                string hudZamanMetni = HudZamanMetniOlustur();
+                altHud.DurumuGuncelle(motor, mevcutOyunHizi, hudZamanMetni, aktifInsaTuru, kartAcik, sonTurButceFarki, sonTurNufusFarki);
+            }
+        }
+
+        private string HudZamanMetniOlustur()
+        {
+            if (motor.DuraklatildiMi)
+            {
+                return motor.ZamanMetni + " · DURAK";
+            }
+            return motor.ZamanMetni;
         }
 
         private void MisyonListesiniGuncelle()
@@ -917,29 +1464,21 @@ namespace EcoGuard.Forms
                 return;
             }
 
+            if (e.Button == MouseButtons.Middle)
+            {
+                ortaTusBasili = true;
+                ortaTusSuruklendi = false;
+                ortaIlkX = e.X;
+                ortaSonAdimX = e.X;
+                return;
+            }
+
             if (e.Button != MouseButtons.Left) return;
 
-            // 1) Harita üstü HUD butonları kontrolü (< , > , Merkeze Dön, Mini Harita)
-            if (renderer.RectSolDondur.Contains(e.Location))
-            {
-                renderer.HaritayiDondur(-1);
-                pnlHarita.Invalidate();
-                return;
-            }
-            if (renderer.RectSagDondur.Contains(e.Location))
-            {
-                renderer.HaritayiDondur(1);
-                pnlHarita.Invalidate();
-                return;
-            }
+            // 1) Harita üstü HUD butonu kontrolü (Merkeze Dön)
             if (renderer.RectKameraSifirla.Contains(e.Location))
             {
                 renderer.KamerayiSifirla();
-                pnlHarita.Invalidate();
-                return;
-            }
-            if (renderer.MiniHaritadanOdakla(e.Location, pnlHarita.Width, pnlHarita.Height))
-            {
                 pnlHarita.Invalidate();
                 return;
             }
@@ -973,6 +1512,7 @@ namespace EcoGuard.Forms
             else if (butceYetersiz)
             {
                 lblHaritaModBilgi.Text = "Bütçe sınırına ulaşıldı! Sağ tık şerit yol döşeme durakladı.";
+                ModBannerGuncelle("Bütçe sınırına ulaşıldı! Sağ tık şerit yol döşeme durakladı.");
             }
         }
 
@@ -1062,9 +1602,33 @@ namespace EcoGuard.Forms
                     }
 
                     lblButce.Text = string.Format("Bütçe: {0:N0} EcoTL", motor.Butce);
+                    if (altHud != null)
+                    {
+                        bool kartAcik = (pnlSeciliBinaKarti != null && pnlSeciliBinaKarti.Visible);
+                        altHud.DurumuGuncelle(motor, mevcutOyunHizi, HudZamanMetniOlustur(), aktifInsaTuru, kartAcik, sonTurButceFarki, sonTurNufusFarki);
+                    }
                     pnlHarita.Invalidate();
                     return;
                 }
+            }
+
+            if (ortaTusBasili)
+            {
+                int dx = e.X - ortaSonAdimX;
+                if (Math.Abs(e.X - ortaIlkX) > 3)
+                {
+                    ortaTusSuruklendi = true;
+                    pnlHarita.Cursor = Cursors.SizeAll;
+                }
+
+                if (ortaTusSuruklendi && dx != 0)
+                {
+                    renderer.KameraDonuyorMu = true;
+                    renderer.KamerayiDondurRadyan(dx * 0.009f);
+                    ortaSonAdimX = e.X;
+                    pnlHarita.Invalidate();
+                }
+                return;
             }
 
             if (solTusBasili)
@@ -1133,6 +1697,19 @@ namespace EcoGuard.Forms
                 return;
             }
 
+            if (e.Button == MouseButtons.Middle && ortaTusBasili)
+            {
+                renderer.KameraDonuyorMu = false;
+                if (!ortaTusSuruklendi)
+                {
+                    renderer.HaritayiDondur(1);
+                }
+                ortaTusBasili = false;
+                ortaTusSuruklendi = false;
+                pnlHarita.Invalidate();
+                return;
+            }
+
             if (e.Button == MouseButtons.Left && solTusBasili && !suruklendiMi)
             {
                 HaritaTiklamasiniIsle(e.Location);
@@ -1169,6 +1746,11 @@ namespace EcoGuard.Forms
             {
                 seciliSatir = r;
                 seciliSutun = c;
+                if (pnlSeciliBinaKarti != null && string.IsNullOrEmpty(aktifInsaTuru))
+                {
+                    pnlSeciliBinaKarti.Visible = true;
+                    pnlSeciliBinaKarti.BringToFront();
+                }
                 ArayuzuGuncelle();
                 return;
             }
@@ -1267,7 +1849,11 @@ namespace EcoGuard.Forms
 
         private void btnSonrakiTur_Click(object sender, EventArgs e)
         {
+            double oncekiB = motor.Butce;
+            int oncekiN = motor.Nufus;
             motor.TurIlerlet();
+            sonTurButceFarki = motor.Butce - oncekiB;
+            sonTurNufusFarki = motor.Nufus - oncekiN;
             ArayuzuGuncelle();
         }
 
@@ -1289,7 +1875,11 @@ namespace EcoGuard.Forms
 
         private void tmrOtoSim_Tick(object sender, EventArgs e)
         {
+            double oncekiB = motor.Butce;
+            int oncekiN = motor.Nufus;
             motor.TurIlerlet();
+            sonTurButceFarki = motor.Butce - oncekiB;
+            sonTurNufusFarki = motor.Nufus - oncekiN;
             ArayuzuGuncelle();
         }
 
@@ -1336,6 +1926,9 @@ namespace EcoGuard.Forms
         private void btnYik_Click(object sender, EventArgs e)
         {
             motor.YapiYik(seciliSatir, seciliSutun);
+            seciliSatir = -1;
+            seciliSutun = -1;
+            if (pnlSeciliBinaKarti != null) pnlSeciliBinaKarti.Visible = false;
             ArayuzuGuncelle();
         }
 
