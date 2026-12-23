@@ -37,6 +37,13 @@ namespace EcoGuard.Forms
         private float animFaz;
         private Image arkaPlanGorsel;
 
+        // Tek pencere oyun host durumu ve F11 tam ekran durumu
+        private FormAnaSehir aktifOyunFormu;
+        private bool tamEkranMi;
+        private FormBorderStyle oncekiKenarStili = FormBorderStyle.Sizable;
+        private FormWindowState oncekiPencereDurumu = FormWindowState.Normal;
+        private Rectangle oncekiPencereAlani;
+
         // Özel cam kart buton dikdörtgenleri ve hover takibi
         private readonly Rectangle[] menuButonAlanlari = new Rectangle[4];
         private int hoverIndeks = -1;
@@ -59,16 +66,92 @@ namespace EcoGuard.Forms
             tmrMenuAnim.Interval = 33;
             tmrMenuAnim.Tick += TmrMenuAnim_Tick;
             tmrMenuAnim.Start();
+
+            Resize += (s, e) =>
+            {
+                MenuButonAlanlariniHesapla();
+                YeniSehirKartiniOrtala();
+                lblSurum.Location = new Point(18, Math.Max(10, pnlAnaMenu.Height - 30));
+                lblEkipBilgi.Location = new Point(Math.Max(280, pnlAnaMenu.Width - 340), Math.Max(10, pnlAnaMenu.Height - 30));
+                pnlAnaMenu.Invalidate();
+            };
+
             FormClosing += (s, e) =>
             {
                 tmrMenuAnim.Stop();
                 tmrMenuAnim.Dispose();
+                OyunFormunuTemizle();
                 if (arkaPlanGorsel != null)
                 {
                     arkaPlanGorsel.Dispose();
                     arkaPlanGorsel = null;
                 }
             };
+        }
+
+        private void YeniSehirKartiniOrtala()
+        {
+            if (pnlYeniSehirForm == null) return;
+            pnlYeniSehirForm.Location = new Point(
+                Math.Max(0, (ClientSize.Width - pnlYeniSehirForm.Width) / 2),
+                Math.Max(0, (ClientSize.Height - pnlYeniSehirForm.Height) / 2));
+        }
+
+        private void TamEkranDegistir()
+        {
+            if (!tamEkranMi)
+            {
+                oncekiKenarStili = FormBorderStyle;
+                oncekiPencereDurumu = WindowState;
+                oncekiPencereAlani = Bounds;
+
+                // Gerçek kenarlıksız tam ekran
+                if (WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
+                FormBorderStyle = FormBorderStyle.None;
+                WindowState = FormWindowState.Maximized;
+                tamEkranMi = true;
+            }
+            else
+            {
+                FormBorderStyle = oncekiKenarStili;
+                WindowState = oncekiPencereDurumu;
+                if (oncekiPencereDurumu == FormWindowState.Normal && !oncekiPencereAlani.IsEmpty)
+                {
+                    Bounds = oncekiPencereAlani;
+                }
+                tamEkranMi = false;
+            }
+        }
+
+        private void OyunFormunuTemizle()
+        {
+            if (aktifOyunFormu != null)
+            {
+                FormAnaSehir eski = aktifOyunFormu;
+                aktifOyunFormu = null;
+                eski.FormClosed -= AnaForm_FormClosed;
+                pnlOyunHost.Controls.Remove(eski);
+                eski.Close();
+                eski.Dispose();
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            // F11 her ekranda tam ekranı açar / kapatır
+            if (keyData == Keys.F11)
+            {
+                TamEkranDegistir();
+                return true;
+            }
+
+            // Oyun ekranındayken ESC tuşu hiçbir onay sormadan anında ana menüye döner
+            if (keyData == Keys.Escape && aktifOyunFormu != null && pnlOyunHost.Visible)
+            {
+                AnaMenuyeDon();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         private void ArkaPlanGorseliniYukle()
@@ -96,8 +179,9 @@ namespace EcoGuard.Forms
         private void MenuButonAlanlariniHesapla()
         {
             int kartW = 316;
-            int kartX = (960 - kartW) / 2;
-            int basY = 224;
+            int kartX = (Math.Max(360, pnlAnaMenu.Width) - kartW) / 2;
+            int kartY = Math.Max(185, (pnlAnaMenu.Height - 280) / 2 + 66);
+            int basY = kartY + 18;
             int btnW = kartW - 36;
             int btnH = 52;
             int aralik = 12;
@@ -139,7 +223,7 @@ namespace EcoGuard.Forms
             {
                 hoverIndeks = yeniHover;
                 pnlAnaMenu.Cursor = (hoverIndeks >= 0 && hoverIndeks != 2) ? Cursors.Hand : Cursors.Default;
-                pnlAnaMenu.Invalidate(new Rectangle(300, 198, 360, 310));
+                pnlAnaMenu.Invalidate();
             }
         }
 
@@ -149,7 +233,7 @@ namespace EcoGuard.Forms
             {
                 hoverIndeks = -1;
                 pnlAnaMenu.Cursor = Cursors.Default;
-                pnlAnaMenu.Invalidate(new Rectangle(300, 198, 360, 310));
+                pnlAnaMenu.Invalidate();
             }
         }
 
@@ -364,20 +448,44 @@ namespace EcoGuard.Forms
                 motor.DemoSehirOlustur();
             }
 
-            FormAnaSehir anaForm = new FormAnaSehir(motor);
+            OyunFormunuTemizle();
+
+            aktifOyunFormu = new FormAnaSehir(motor);
+            aktifOyunFormu.TopLevel = false;
+            aktifOyunFormu.FormBorderStyle = FormBorderStyle.None;
+            aktifOyunFormu.Dock = DockStyle.Fill;
+            aktifOyunFormu.FormClosed += new FormClosedEventHandler(AnaForm_FormClosed);
+
             tmrMenuAnim.Stop();
-            this.Hide();
-            anaForm.FormClosed += new FormClosedEventHandler(AnaForm_FormClosed);
-            anaForm.Show();
+            pnlAnaMenu.Visible = false;
+            pnlYeniSehirForm.Visible = false;
+            pnlOyunHost.Controls.Clear();
+            pnlOyunHost.Controls.Add(aktifOyunFormu);
+            pnlOyunHost.Visible = true;
+            pnlOyunHost.BringToFront();
+            this.Text = "METROPOLY — " + sehirAdi;
+
+            // Pencere boyutu hiç değiştirilmez; mevcut boyutta anında oyuna geçilir
+            aktifOyunFormu.Show();
+        }
+
+        private void AnaMenuyeDon()
+        {
+            OyunFormunuTemizle();
+            pnlOyunHost.Visible = false;
+            pnlYeniSehirForm.Visible = false;
+            pnlAnaMenu.Visible = true;
+            pnlAnaMenu.BringToFront();
+            this.Text = "METROPOLY — Ana Menü";
+            tmrMenuAnim.Start();
         }
 
         private void AnaForm_FormClosed(object sender, FormClosedEventArgs e)
         {
-            pnlYeniSehirForm.Visible = false;
-            pnlAnaMenu.Visible = true;
-            this.Text = "METROPOLY — Ana Menü";
-            tmrMenuAnim.Start();
-            this.Show();
+            if (aktifOyunFormu != null)
+            {
+                AnaMenuyeDon();
+            }
         }
 
         private void btnMenuYeniSehir_Click(object sender, EventArgs e)
@@ -539,11 +647,11 @@ namespace EcoGuard.Forms
             }
             g.Restore(durum);
 
-            // 4) Ortada yarı saydam koyu cam menü kartı
+            // 4) Ortada yarı saydam koyu cam menü kartı (pencere boyutuna göre dinamik ortalı)
             int kartW = 316;
             int kartH = 280;
             int kartX = (w - kartW) / 2;
-            int kartY = 206;
+            int kartY = Math.Max(185, (h - kartH) / 2 + 66);
             RectangleF kartRect = new RectangleF(kartX, kartY, kartW, kartH);
 
             using (GraphicsPath kartGolge = YuvarlatilmisDikdortgen(new RectangleF(kartX + 4, kartY + 6, kartW, kartH), 16f))

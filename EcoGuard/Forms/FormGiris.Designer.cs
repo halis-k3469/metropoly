@@ -29,6 +29,9 @@ namespace EcoGuard.Forms
         private System.Windows.Forms.Button btnDemoSehir;
         private System.Windows.Forms.Label lblHata;
 
+        // Aşama 3: Tek pencere oyun host paneli
+        private System.Windows.Forms.Panel pnlOyunHost;
+
         protected override void Dispose(bool disposing)
         {
             if (disposing && (components != null))
@@ -61,6 +64,7 @@ namespace EcoGuard.Forms
             this.lblFormAltBaslik = new System.Windows.Forms.Label();
             this.lblFormBaslik = new System.Windows.Forms.Label();
             this.btnDemoSehir = new System.Windows.Forms.Button();
+            this.pnlOyunHost = new System.Windows.Forms.Panel();
             this.pnlAnaMenu.SuspendLayout();
             this.pnlYeniSehirForm.SuspendLayout();
             this.SuspendLayout();
@@ -325,15 +329,26 @@ namespace EcoGuard.Forms
             this.btnDemoSehir.Visible = false;
             this.btnDemoSehir.Click += new System.EventHandler(this.btnDemoSehir_Click);
             // 
+            // pnlOyunHost (FormAnaSehir tek pencere içinde buraya gömülür)
+            // 
+            this.pnlOyunHost.BackColor = System.Drawing.Color.FromArgb(15, 39, 46);
+            this.pnlOyunHost.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.pnlOyunHost.Location = new System.Drawing.Point(0, 0);
+            this.pnlOyunHost.Name = "pnlOyunHost";
+            this.pnlOyunHost.Size = new System.Drawing.Size(960, 560);
+            this.pnlOyunHost.TabIndex = 2;
+            this.pnlOyunHost.Visible = false;
+            // 
             // FormGiris
             // 
             this.BackColor = System.Drawing.Color.FromArgb(18, 36, 48);
             this.ClientSize = new System.Drawing.Size(960, 560);
+            this.Controls.Add(this.pnlOyunHost);
             this.Controls.Add(this.pnlYeniSehirForm);
             this.Controls.Add(this.pnlAnaMenu);
             this.DoubleBuffered = true;
-            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
-            this.MaximizeBox = false;
+            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
+            this.MaximizeBox = true;
             this.Name = "FormGiris";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "METROPOLY — Ana Menü";
