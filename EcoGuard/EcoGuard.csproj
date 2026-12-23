@@ -16,12 +16,44 @@
     <EmbeddedResource Include="Assets\menu_arkaplan.jpg" />
     <EmbeddedResource Include="Assets\BlenderBinalar.egb" WithCulture="false" LogicalName="EcoGuard.Assets.BlenderBinalar.egb" />
     <EmbeddedResource Include="Assets\Sprites\ev.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.ev.png" />
+    <EmbeddedResource Include="Assets\Sprites\ev_2.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.ev_2.png" />
+    <EmbeddedResource Include="Assets\Sprites\ev_3.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.ev_3.png" />
+    <EmbeddedResource Include="Assets\Sprites\ev_4.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.ev_4.png" />
     <EmbeddedResource Include="Assets\Sprites\apartman.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.apartman.png" />
+    <EmbeddedResource Include="Assets\Sprites\apartman_2.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.apartman_2.png" />
+    <EmbeddedResource Include="Assets\Sprites\apartman_3.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.apartman_3.png" />
+    <EmbeddedResource Include="Assets\Sprites\apartman_4.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.apartman_4.png" />
     <EmbeddedResource Include="Assets\Sprites\gokdelen.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.gokdelen.png" />
+    <EmbeddedResource Include="Assets\Sprites\gokdelen_2.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.gokdelen_2.png" />
+    <EmbeddedResource Include="Assets\Sprites\gokdelen_3.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.gokdelen_3.png" />
+    <EmbeddedResource Include="Assets\Sprites\gokdelen_4.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.gokdelen_4.png" />
+    <EmbeddedResource Include="Assets\Sprites\gokdelen_5.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.gokdelen_5.png" />
+    <EmbeddedResource Include="Assets\Sprites\gokdelen_6.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.gokdelen_6.png" />
+    <EmbeddedResource Include="Assets\Sprites\avm.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.avm.png" />
+    <EmbeddedResource Include="Assets\Sprites\arac_suv.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.arac_suv.png" />
+    <EmbeddedResource Include="Assets\Sprites\arac_spor.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.arac_spor.png" />
+    <EmbeddedResource Include="Assets\Sprites\arac_sedan.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.arac_sedan.png" />
     <EmbeddedResource Include="Assets\Sprites\polis.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.polis.png" />
     <EmbeddedResource Include="Assets\Sprites\hastane.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.hastane.png" />
+    <EmbeddedResource Include="Assets\Sprites\itfaiye.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.itfaiye.png" />
+    <EmbeddedResource Include="Assets\Sprites\fabrika.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.fabrika.png" />
+    <EmbeddedResource Include="Assets\Sprites\askeri.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.askeri.png" />
+    <EmbeddedResource Include="Assets\Sprites\donusum.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.donusum.png" />
+    <EmbeddedResource Include="Assets\Sprites\su_pompasi.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.su_pompasi.png" />
     <EmbeddedResource Include="Assets\Sprites\agac_1.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.agac_1.png" />
     <EmbeddedResource Include="Assets\Sprites\agac_2.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.agac_2.png" />
+    <EmbeddedResource Include="Assets\Sprites\cali_1.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.cali_1.png" />
+    <EmbeddedResource Include="Assets\Sprites\cali_2.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.cali_2.png" />
+    <EmbeddedResource Include="Assets\Sprites\trafik_isigi.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.trafik_isigi.png" />
+    <EmbeddedResource Include="Assets\Sprites\trafo.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.trafo.png" />
+    <EmbeddedResource Include="Assets\Sprites\lamba_dekor.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.lamba_dekor.png" />
+    <EmbeddedResource Include="Assets\Sprites\fidan.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.fidan.png" />
+    <EmbeddedResource Include="Assets\Sprites\hidrant.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.hidrant.png" />
+    <EmbeddedResource Include="Assets\Sprites\agac_kiraz.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.agac_kiraz.png" />
+    <EmbeddedResource Include="Assets\Sprites\cit_cali.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.cit_cali.png" />
+    <EmbeddedResource Include="Assets\Sprites\cicekli_cali.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.cicekli_cali.png" />
+    <EmbeddedResource Include="Assets\Sprites\palmiye.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.palmiye.png" />
+    <EmbeddedResource Include="Assets\Sprites\bank.png" WithCulture="false" LogicalName="EcoGuard.Assets.Sprites.bank.png" />
   </ItemGroup>
 
 </Project>

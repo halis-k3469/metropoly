@@ -129,6 +129,7 @@ namespace EcoGuard.Forms
             butonlar.Add(new HudButon { Id = "KAT_ALTYAPI", Etiket = "Enerji & Ekoloji", Aciklama = "Altyapı: Şebeke Güçlendir ve Geri Dönüşüm Merkezi", VurguRenk = Color.FromArgb(250, 204, 21), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "OKUL", Etiket = "Okul & Sağlık (3×2)", Aciklama = "Sağlık ve Eğitim Merkezi İnşa Et (3×2 · 850 EcoTL)", VurguRenk = Color.FromArgb(96, 165, 250), KategoriMi = false });
             butonlar.Add(new HudButon { Id = "PARK", Etiket = "Park & Doğa (2×2)", Aciklama = "Sosyal Yaşam Parkı İnşa Et (2×2 · 450 EcoTL)", VurguRenk = Color.FromArgb(74, 222, 128), KategoriMi = false });
+            butonlar.Add(new HudButon { Id = "KAT_PEYZAJ", Etiket = "Peyzaj", Aciklama = "Peyzaj & Süsleme: Ağaç, Çalı, Palmiye, Bank, Lamba, Hidrant", VurguRenk = Color.FromArgb(52, 211, 153), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "FABRIKA", Etiket = "Sanayi (3×3)", Aciklama = "Üretim Fabrikası İnşa Et (3×3 · 1100 EcoTL)", VurguRenk = Color.FromArgb(251, 146, 60), KategoriMi = false });
             butonlar.Add(new HudButon { Id = "KAT_GUVENLIK", Etiket = "Güvenlik", Aciklama = "Güvenlik & Acil: Polis, İtfaiye, Askeri ve Olay Testi", VurguRenk = Color.FromArgb(248, 113, 113), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "SIL", Etiket = "Yık / Buldozer", Aciklama = "Yık / Kaldır Modu: Bina veya yolu sil (%100 iade)", VurguRenk = Color.FromArgb(239, 68, 68), KategoriMi = false });
@@ -444,8 +445,9 @@ namespace EcoGuard.Forms
             if (b.Id == aktifKategoriId) return true;
             if (b.Id == aktifAracKodu) return true;
             if (b.Id == "KAT_YOL" && (aktifAracKodu == "YOL_TEK" || aktifAracKodu == "YOL_CIFT")) return true;
-            if (b.Id == "KAT_KONUT" && (aktifAracKodu == "EV" || aktifAracKodu == "APARTMAN" || aktifAracKodu == "GOKDELEN")) return true;
-            if (b.Id == "KAT_ALTYAPI" && aktifAracKodu == "DONUSUM") return true;
+            if (b.Id == "KAT_KONUT" && (aktifAracKodu == "EV" || aktifAracKodu == "APARTMAN" || aktifAracKodu == "GOKDELEN" || aktifAracKodu == "AVM" || (aktifAracKodu != null && (aktifAracKodu.StartsWith("EV_") || aktifAracKodu.StartsWith("APT_") || aktifAracKodu.StartsWith("KULE_"))))) return true;
+            if (b.Id == "KAT_ALTYAPI" && (aktifAracKodu == "DONUSUM" || aktifAracKodu == "TRAFO" || aktifAracKodu == "SU_POMPASI" || aktifAracKodu == "TURBIN" || aktifAracKodu == "BORU")) return true;
+            if (b.Id == "KAT_PEYZAJ" && aktifAracKodu != null && aktifAracKodu.StartsWith("PEYZAJ_")) return true;
             if (b.Id == "KAT_GUVENLIK" && (aktifAracKodu == "POLIS" || aktifAracKodu == "ITFAIYE" || aktifAracKodu == "ASKERI")) return true;
             if ((b.Id == "SAGPANEL" || b.Id == "BINAKARTI") && binaKartiAcik) return true;
             return false;
@@ -601,6 +603,15 @@ namespace EcoGuard.Forms
                     using (SolidBrush sb = new SolidBrush(Color.FromArgb(250, 204, 21)))
                     {
                         g.FillPolygon(sb, simsek);
+                    }
+                }
+                else if (id == "KAT_PEYZAJ")
+                {
+                    using (SolidBrush gv = new SolidBrush(Color.FromArgb(120, 82, 52)))
+                    using (SolidBrush yp = new SolidBrush(Color.FromArgb(52, 211, 153)))
+                    {
+                        g.FillRectangle(gv, cx - 2, cy + 1, 4, 8);
+                        g.FillEllipse(yp, cx - 8, cy - 9, 16, 12);
                     }
                 }
                 else if (id == "OKUL")

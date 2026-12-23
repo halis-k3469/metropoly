@@ -1477,8 +1477,11 @@ namespace EcoGuard.Rendering
             if (y is SanayiTesisi) return 24f + y.Seviye * 5f;
             if (y is GeriDonusumMerkezi) return 20f + y.Seviye * 4f;
             if (y is SuPompasi) return 20f + y.Seviye * 4f;
+            if (y is TrafoMerkezi) return 26f + (y.Seviye - 1) * 4f;
+            if (y is PeyzajSusu) return 18f;
             if (y is RuzgarTurbini) return 46f + y.Seviye * 6f;
             if (y is MustakilEv) return 22f + (y.Seviye - 1) * 4f;
+            if (y is AlisverisMerkezi) return 30f + (y.Seviye - 1) * 5f;
             return 8f;
         }
 
@@ -2184,7 +2187,7 @@ namespace EcoGuard.Rendering
         /// Yeşil Kasalı Kamyonet ve Yeşil/Bordo/Mavi Otomobiller) tekerlekli ve cam kabinli olarak çizer.
         /// </summary>
         private void PrototipAracCiz(Graphics g, float kokX, float kokY, float gr, float gc,
-            string aracTipi, bool gcYonundeMi, float aciRadyan = 0f)
+            string aracTipi, bool gcYonundeMi, float aciRadyan = 0f, int dirR = 0, int dirC = 0)
         {
             Color blenderRenk;
             if (BlenderArabaRengiGetir(aracTipi, out blenderRenk))
@@ -2917,7 +2920,7 @@ namespace EcoGuard.Rendering
                     aktifZOfset = item.DagZTaban;
                     bool dunyaSutunYonu = Math.Abs(item.DirC) >= Math.Abs(item.DirR);
                     float aciRadyan = EkranYonuRadyanHesapla(item.DirR, item.DirC);
-                    PrototipAracCiz(g, kokX, kokY, item.AracR, item.AracC, item.SivilAracRef.Tip, dunyaSutunYonu, aciRadyan);
+                    PrototipAracCiz(g, kokX, kokY, item.AracR, item.AracC, item.SivilAracRef.Tip, dunyaSutunYonu, aciRadyan, item.DirR, item.DirC);
                 }
                 else if (item.Tur == DerinlikNesneTuru.GorevAraci)
                 {
@@ -3368,7 +3371,18 @@ namespace EcoGuard.Rendering
             PixelOffsetMode eskiPixel = g.PixelOffsetMode;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.DrawImage(bmp, hedefRect);
+            if (y.YatayAynaliMi)
+            {
+                GraphicsState st = g.Save();
+                g.TranslateTransform(merkezX, maxY);
+                g.ScaleTransform(-1f, 1f);
+                g.DrawImage(bmp, -hedefW * 0.5f, -hedefH, hedefW, hedefH);
+                g.Restore(st);
+            }
+            else
+            {
+                g.DrawImage(bmp, hedefRect);
+            }
             g.InterpolationMode = eskiInterp;
             g.PixelOffsetMode = eskiPixel;
             return true;
@@ -3386,22 +3400,27 @@ namespace EcoGuard.Rendering
 
             try
             {
-                PointF[] golge = new PointF[]
+                if (!(y is PeyzajSusu))
                 {
-                    IzometrikNokta(gr + 0.12f, gc + 0.16f, 0.2f, kokX, kokY),
-                    IzometrikNokta(gr + 0.12f, gc + 1.06f, 0.2f, kokX, kokY),
-                    IzometrikNokta(gr + 0.96f, gc + 1.06f, 0.2f, kokX, kokY),
-                    IzometrikNokta(gr + 0.96f, gc + 0.16f, 0.2f, kokX, kokY)
-                };
-                using (Brush golgeFirca = new SolidBrush(Color.FromArgb(42, 15, 23, 42)))
-                {
-                    g.FillPolygon(golgeFirca, golge);
+                    PointF[] golge = new PointF[]
+                    {
+                        IzometrikNokta(gr + 0.12f, gc + 0.16f, 0.2f, kokX, kokY),
+                        IzometrikNokta(gr + 0.12f, gc + 1.06f, 0.2f, kokX, kokY),
+                        IzometrikNokta(gr + 0.96f, gc + 1.06f, 0.2f, kokX, kokY),
+                        IzometrikNokta(gr + 0.96f, gc + 0.16f, 0.2f, kokX, kokY)
+                    };
+                    using (Brush golgeFirca = new SolidBrush(Color.FromArgb(42, 15, 23, 42)))
+                    {
+                        g.FillPolygon(golgeFirca, golge);
+                    }
                 }
 
                 if (y is MustakilEv)
                 {
                     binaOlcekAktif = false;
-                    if (!GercekciBinaSpriteCiz(g, "ev", y, gr, gc, kokX, kokY, 1.06f))
+                    int stil = (y.StilNo >= 1 && y.StilNo <= 4) ? y.StilNo : (Math.Abs(ParselHash(y.Satir, y.Sutun, 13)) % 4) + 1;
+                    string evAnahtar = (stil == 1) ? "ev" : "ev_" + stil;
+                    if (!GercekciBinaSpriteCiz(g, evAnahtar, y, gr, gc, kokX, kokY, 1.06f))
                     {
                         PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
                         int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 13)) % BlenderBinaModeli.VARYASYON_SAYISI;
@@ -3416,7 +3435,9 @@ namespace EcoGuard.Rendering
                 else if (y is Gokdelen)
                 {
                     binaOlcekAktif = false;
-                    if (!GercekciBinaSpriteCiz(g, "gokdelen", y, gr, gc, kokX, kokY, 1.06f))
+                    int stil = (y.StilNo >= 1 && y.StilNo <= 6) ? y.StilNo : (Math.Abs(ParselHash(y.Satir, y.Sutun, 17)) % 6) + 1;
+                    string kuleAnahtar = (stil == 1) ? "gokdelen" : "gokdelen_" + stil;
+                    if (!GercekciBinaSpriteCiz(g, kuleAnahtar, y, gr, gc, kokX, kokY, 1.06f))
                     {
                         PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
                         int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 17)) % BlenderBinaModeli.VARYASYON_SAYISI;
@@ -3431,7 +3452,9 @@ namespace EcoGuard.Rendering
                 else if (y is EkoApartman)
                 {
                     binaOlcekAktif = false;
-                    if (!GercekciBinaSpriteCiz(g, "apartman", y, gr, gc, kokX, kokY, 1.04f))
+                    int stil = (y.StilNo >= 1 && y.StilNo <= 4) ? y.StilNo : (Math.Abs(ParselHash(y.Satir, y.Sutun, 19)) % 4) + 1;
+                    string aptAnahtar = (stil == 1) ? "apartman" : "apartman_" + stil;
+                    if (!GercekciBinaSpriteCiz(g, aptAnahtar, y, gr, gc, kokX, kokY, 1.04f))
                     {
                         PointF tabanMerkez = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, 0f, kokX, kokY);
                         int varyasyon = Math.Abs(ParselHash(y.Satir, y.Sutun, 19)) % BlenderBinaModeli.VARYASYON_SAYISI;
@@ -3443,9 +3466,23 @@ namespace EcoGuard.Rendering
                         }
                     }
                 }
+                else if (y is AlisverisMerkezi)
+                {
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "avm", y, gr, gc, kokX, kokY, 1.04f))
+                    {
+                        binaOlcekAktif = true;
+                        GorselHastaneCiz(g, y, gr, gc, kokX, kokY);
+                    }
+                }
                 else if (y is ItfaiyeMerkezi)
                 {
-                    Gorsel2ItfaiyeMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "itfaiye", y, gr, gc, kokX, kokY, 1.05f))
+                    {
+                        binaOlcekAktif = true;
+                        Gorsel2ItfaiyeMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
+                    }
                 }
                 else if (y is PolisMerkezi)
                 {
@@ -3490,11 +3527,82 @@ namespace EcoGuard.Rendering
                 }
                 else if (y is GeriDonusumMerkezi)
                 {
-                    GorselAtikDeposuCiz(g, y, gr, gc, kokX, kokY);
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "donusum", y, gr, gc, kokX, kokY, 1.02f))
+                    {
+                        binaOlcekAktif = true;
+                        GorselAtikDeposuCiz(g, y, gr, gc, kokX, kokY);
+                    }
                 }
                 else if (y is SuPompasi)
                 {
-                    GorselSuPompasiCiz(g, y, gr, gc, kokX, kokY);
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "su_pompasi", y, gr, gc, kokX, kokY, 1.04f))
+                    {
+                        binaOlcekAktif = true;
+                        GorselSuPompasiCiz(g, y, gr, gc, kokX, kokY);
+                    }
+                }
+                else if (y is TrafoMerkezi)
+                {
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "trafo", y, gr, gc, kokX, kokY, 1.04f))
+                    {
+                        binaOlcekAktif = true;
+                        GorselSuPompasiCiz(g, y, gr, gc, kokX, kokY);
+                    }
+                }
+                else if (y is PeyzajSusu)
+                {
+                    binaOlcekAktif = false;
+                    PeyzajSusu ps = (PeyzajSusu)y;
+                    float carpan = ps.AltTur == "HIDRANT" ? 0.12f
+                        : (ps.AltTur == "LAMBA" ? 0.17f
+                        : (ps.AltTur == "BANK" ? 0.22f
+                        : (ps.AltTur == "CICEKLI_CALI" ? 0.24f
+                        : (ps.AltTur == "CIT_CALI" ? 0.34f
+                        : (ps.AltTur == "FIDAN" ? 0.34f
+                        : (ps.AltTur == "PALMIYE" ? 0.48f : 0.52f))))));
+                    if (ps.AltTur == "BANK" || ps.AltTur == "CIT_CALI")
+                    {
+                        Bitmap bmp = BinaSpriteGetir(ps.SpriteAnahtari);
+                        if (bmp != null)
+                        {
+                            // 4 kenar: 0=Alt-Sol, 1=Alt-Sağ, 2=Üst-Sağ, 3=Üst-Sol
+                            int yon = ((ps.YonNo % 4) + 4) % 4;
+                            bool aynala = (yon == 1 || yon == 3);
+                            float offR = (yon == 0 || yon == 1) ? 0.72f : 0.28f;
+                            float offC = (yon == 1 || yon == 2) ? 0.72f : 0.28f;
+                            PointF p = IzometrikNokta(gr + offR, gc + offC, 0f, kokX, kokY);
+                            PointF k0 = IzometrikNokta(gr, gc, 0f, kokX, kokY);
+                            PointF k1 = IzometrikNokta(gr, gc + 1, 0f, kokX, kokY);
+                            PointF k2 = IzometrikNokta(gr + 1, gc + 1, 0f, kokX, kokY);
+                            PointF k3 = IzometrikNokta(gr + 1, gc, 0f, kokX, kokY);
+                            float wKaro = Math.Max(Math.Max(k0.X, k1.X), Math.Max(k2.X, k3.X)) - Math.Min(Math.Min(k0.X, k1.X), Math.Min(k2.X, k3.X));
+                            float hedefW = wKaro * carpan;
+                            float hedefH = hedefW * ((float)bmp.Height / bmp.Width);
+
+                            InterpolationMode eskiInterp = g.InterpolationMode;
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            if (aynala)
+                            {
+                                GraphicsState st = g.Save();
+                                g.TranslateTransform(p.X, p.Y);
+                                g.ScaleTransform(-1f, 1f);
+                                g.DrawImage(bmp, -hedefW * 0.5f, -hedefH * 0.85f, hedefW, hedefH);
+                                g.Restore(st);
+                            }
+                            else
+                            {
+                                g.DrawImage(bmp, p.X - hedefW * 0.5f, p.Y - hedefH * 0.85f, hedefW, hedefH);
+                            }
+                            g.InterpolationMode = eskiInterp;
+                        }
+                    }
+                    else
+                    {
+                        GercekciBinaSpriteCiz(g, ps.SpriteAnahtari, y, gr, gc, kokX, kokY, carpan);
+                    }
                 }
                 else if (y is RuzgarTurbini)
                 {
@@ -3502,11 +3610,21 @@ namespace EcoGuard.Rendering
                 }
                 else if (y is SanayiTesisi)
                 {
-                    GorselFabrikaCiz(g, y, gr, gc, kokX, kokY);
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "fabrika", y, gr, gc, kokX, kokY, 1.05f))
+                    {
+                        binaOlcekAktif = true;
+                        GorselFabrikaCiz(g, y, gr, gc, kokX, kokY);
+                    }
                 }
                 else if (y is AskeriKomutanlik)
                 {
-                    GorselAskeriUsCiz(g, y, gr, gc, kokX, kokY);
+                    binaOlcekAktif = false;
+                    if (!GercekciBinaSpriteCiz(g, "askeri", y, gr, gc, kokX, kokY, 1.05f))
+                    {
+                        binaOlcekAktif = true;
+                        GorselAskeriUsCiz(g, y, gr, gc, kokX, kokY);
+                    }
                 }
             }
             finally
@@ -3532,7 +3650,7 @@ namespace EcoGuard.Rendering
             }
 
             // Suya bağlı olmayan bina için küçük kırmızı üstü çizili su damlası uyarı ikonu
-            if (!y.InsaatHalindeMi && !y.SuyaBagliMi && !(y is SuPompasi) && !(y is SehirParki) && Zoom >= 0.55f)
+            if (!y.InsaatHalindeMi && !y.SuyaBagliMi && !(y is SuPompasi) && !(y is SehirParki) && !(y is TrafoMerkezi) && !(y is PeyzajSusu) && !(y is RuzgarTurbini) && Zoom >= 0.55f)
             {
                 float ikonZ = BinaYuksekligiGetir(y) + 6f;
                 PointF ik = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, ikonZ, kokX, kokY);
@@ -4700,14 +4818,14 @@ namespace EcoGuard.Rendering
             Bitmap agacBmp = BinaSpriteGetir(inceAgac ? "agac_2" : "agac_1");
             if (agacBmp != null)
             {
-                // Yumuşak doğal temas gölgesi (küçültülmüş ağaç boyuna orantılı)
-                float gw = (inceAgac ? 13f : 23f) * s;
-                float gh = (inceAgac ? 6f : 10f) * s;
+                // Yumuşak doğal temas gölgesi (ev boyuna orantılı küçük ağaçlar)
+                float gw = (inceAgac ? 10f : 16f) * s;
+                float gh = (inceAgac ? 4.5f : 7f) * s;
                 g.FillEllipse(AgacSpriteGolgeFircasi, taban.X - gw * 0.42f, taban.Y - gh * 0.55f, gw, gh);
 
-                float hedefH = (inceAgac ? 38f : 31f) * s;
+                float hedefH = (inceAgac ? 26f : 22f) * s;
                 float hedefW = hedefH * ((float)agacBmp.Width / agacBmp.Height);
-                RectangleF hedefRect = new RectangleF(taban.X - hedefW * 0.5f, taban.Y - hedefH + 2.5f * s, hedefW, hedefH);
+                RectangleF hedefRect = new RectangleF(taban.X - hedefW * 0.5f, taban.Y - hedefH + 2.0f * s, hedefW, hedefH);
                 g.DrawImage(agacBmp, hedefRect);
                 return;
             }
@@ -4786,6 +4904,20 @@ namespace EcoGuard.Rendering
             float s = Zoom * olcek;
             if (s < 0.42f) return;
             PointF p = IzometrikNokta(mr, mc, 0f, kokX, kokY);
+
+            int h = Math.Abs((int)Math.Round(mr * 53f + mc * 131f));
+            Bitmap caliBmp = BinaSpriteGetir((h % 2 == 0) ? "cali_1" : "cali_2");
+            if (caliBmp != null)
+            {
+                float gw = 9f * s;
+                float gh = 4f * s;
+                g.FillEllipse(AgacSpriteGolgeFircasi, p.X - gw * 0.45f, p.Y - gh * 0.55f, gw, gh);
+                float hedefH = 7.5f * s;
+                float hedefW = hedefH * ((float)caliBmp.Width / caliBmp.Height);
+                g.DrawImage(caliBmp, p.X - hedefW * 0.5f, p.Y - hedefH + 1.5f * s, hedefW, hedefH);
+                return;
+            }
+
             Brush golgeF = aktifAgacGolgeFircasi ?? CaliGolgeFircasi;
             g.FillEllipse(golgeF, p.X - 8f * s, p.Y - 3f * s, 17f * s, 7f * s);
             LowPolyKureCiz(g, p.X + 3.5f * s, p.Y - 3.8f * s, 5.0f * s, LowPolyYesilPalet, 1);

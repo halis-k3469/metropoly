@@ -399,4 +399,160 @@ namespace EcoGuard.Models.Yapilar
             return KanatOptimizasyonuYap();
         }
     }
+
+    /// <summary>
+    /// 2x2 Elektrik / Trafo Merkezi — şehre yüksek kapasiteli enerji sağlar.
+    /// </summary>
+    public class TrafoMerkezi : Yapi
+    {
+        public TrafoMerkezi(int satir, int sutun)
+            : base("Trafo Merkezi", "TRAFO", BinaKategorisi.Hizmet, satir, sutun,
+                  750, 40, 1, Color.FromArgb(59, 130, 246))
+        {
+            BoyutSatir = 2;
+            BoyutSutun = 2;
+            SuyaBagliMi = true;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return 55.0 * Seviye * VerimCarpani(); }
+        public override double SuDengesiHesapla(HavaDurumu hava) { return 0.0; }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava) { return 1.5 * Seviye * VerimCarpani(); }
+        public override double GelirHesapla() { return 45.0 * Seviye * VerimCarpani(); }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return 0.5; }
+        public override string OzelEylemCalistir()
+        {
+            return string.Format("{0}: Trafo yük dengelemesi yapıldı.", Kod);
+        }
+    }
+
+    /// <summary>
+    /// Oyuncunun Peyzaj menüsünden tek tek yerleştirip süsleme yapabileceği 1x1 doğa ve kent mobilyası öğeleri.
+    /// Yol bağlantısı ve su hattı gerektirmez.
+    /// </summary>
+    public class PeyzajSusu : Yapi
+    {
+        public string AltTur { get; private set; }
+        public string SpriteAnahtari { get; private set; }
+        public double MutlulukBonusu { get; private set; }
+        public double KarbonAzaltimi { get; private set; }
+
+        public PeyzajSusu(int satir, int sutun, string altTur)
+            : base(BaslikGetir(altTur), "PEYZAJ", BinaKategorisi.YesilAlan, satir, sutun,
+                  MaliyetGetir(altTur), 0, 1, Color.FromArgb(74, 222, 128))
+        {
+            BoyutSatir = 1;
+            BoyutSutun = 1;
+            SuyaBagliMi = true;
+            AltTur = altTur;
+            SpriteAnahtari = SpriteAnahtariGetir(altTur);
+            MutlulukBonusu = MutlulukGetir(altTur);
+            KarbonAzaltimi = KarbonGetir(altTur);
+        }
+
+        public static string TurKoduOlustur(string altTur) { return "PEYZAJ_" + altTur; }
+
+        public static string BaslikGetir(string altTur)
+        {
+            switch (altTur)
+            {
+                case "LAMBA": return "Sokak Lambası";
+                case "FIDAN": return "Genç Fidan";
+                case "HIDRANT": return "Yangın Hidrantı";
+                case "KIRAZ": return "Kiraz Ağacı";
+                case "CIT_CALI": return "Çit Çalı";
+                case "CICEKLI_CALI": return "Çiçekli Çalı";
+                case "PALMIYE": return "Palmiye Ağacı";
+                case "BANK": return "Park Bankı";
+                default: return "Peyzaj Süsü";
+            }
+        }
+
+        public static double MaliyetGetir(string altTur)
+        {
+            switch (altTur)
+            {
+                case "LAMBA": return 60;
+                case "FIDAN": return 50;
+                case "HIDRANT": return 45;
+                case "KIRAZ": return 95;
+                case "CIT_CALI": return 40;
+                case "CICEKLI_CALI": return 55;
+                case "PALMIYE": return 110;
+                case "BANK": return 65;
+                default: return 50;
+            }
+        }
+
+        private static string SpriteAnahtariGetir(string altTur)
+        {
+            switch (altTur)
+            {
+                case "LAMBA": return "lamba_dekor";
+                case "FIDAN": return "fidan";
+                case "HIDRANT": return "hidrant";
+                case "KIRAZ": return "agac_kiraz";
+                case "CIT_CALI": return "cit_cali";
+                case "CICEKLI_CALI": return "cicekli_cali";
+                case "PALMIYE": return "palmiye";
+                case "BANK": return "bank";
+                default: return "fidan";
+            }
+        }
+
+        private static double MutlulukGetir(string altTur)
+        {
+            switch (altTur)
+            {
+                case "KIRAZ": return 1.2;
+                case "PALMIYE": return 1.1;
+                case "CICEKLI_CALI": return 0.7;
+                case "BANK": return 0.6;
+                default: return 0.4;
+            }
+        }
+
+        private static double KarbonGetir(string altTur)
+        {
+            switch (altTur)
+            {
+                case "KIRAZ": return -2.2;
+                case "PALMIYE": return -2.0;
+                case "FIDAN": return -1.2;
+                case "CIT_CALI": return -0.8;
+                case "CICEKLI_CALI": return -0.8;
+                default: return 0.0;
+            }
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return AltTur == "LAMBA" ? -0.5 : 0.0; }
+        public override double SuDengesiHesapla(HavaDurumu hava) { return 0.0; }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava) { return KarbonAzaltimi; }
+        public override double GelirHesapla() { return 0.0; }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return MutlulukBonusu; }
+        public override string OzelEylemCalistir() { return Ad + " bakımı yapıldı."; }
+    }
+
+    /// <summary>
+    /// 3x2 Modern Alışveriş Merkezi (AVM) — yüksek gelir ve mutluluk sağlar.
+    /// </summary>
+    public class AlisverisMerkezi : Yapi
+    {
+        public AlisverisMerkezi(int satir, int sutun)
+            : base("Alışveriş Merkezi", "AVM", BinaKategorisi.Hizmet, satir, sutun,
+                  1350, 75, 2, Color.FromArgb(236, 72, 153))
+        {
+            BoyutSatir = 3;
+            BoyutSutun = 2;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -22.0 * Seviye * VerimCarpani(); }
+        public override double SuDengesiHesapla(HavaDurumu hava) { return -14.0 * Seviye * VerimCarpani(); }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava) { return 6.0 * Seviye * VerimCarpani(); }
+        public override double GelirHesapla() { return 290.0 * Seviye * VerimCarpani(); }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return (DevreDisiMi ? -3.0 : 6.5) + SuMutlulukCezasi(); }
+        public override string OzelEylemCalistir() { return string.Format("{0}: Kampanya festivali başlatıldı (+gelir).", Kod); }
+    }
 }

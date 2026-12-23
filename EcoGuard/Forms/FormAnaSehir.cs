@@ -28,6 +28,7 @@ namespace EcoGuard.Forms
         private int seciliSatir;
         private int seciliSutun;
         private int fareSatir;
+        private int peyzajYonNo = 0;
         private int fareSutun;
         private int testOlaySayaci = -1;
 
@@ -409,6 +410,26 @@ namespace EcoGuard.Forms
 
         private void FormAnaSehir_KeyDown(object sender, KeyEventArgs e)
         {
+            if (e.KeyCode == Keys.R)
+            {
+                string[] yonAdlari = { "Alt-Sol ↙", "Alt-Sağ ↘", "Üst-Sağ ↗", "Üst-Sol ↖" };
+                // Bank veya biçilmiş çalı için 4 yönlü çevirme ve kenara yaslama (R tuşu)
+                if (aktifInsaTuru == "PEYZAJ_BANK" || aktifInsaTuru == "PEYZAJ_CIT_CALI")
+                {
+                    peyzajYonNo = (peyzajYonNo + 1) % 4;
+                    ModBannerGuncelle("İnşa Modu: " + AracTurkceAdi(aktifInsaTuru) + " — Yön: " + yonAdlari[peyzajYonNo] + " · Çevirmek için R · Çıkış: ESC");
+                    pnlHarita.Invalidate();
+                    return;
+                }
+                Yapi secili = (seciliSatir >= 0 && seciliSutun >= 0) ? motor.HaritaHucresiGetir(seciliSatir, seciliSutun) : null;
+                if (secili is PeyzajSusu)
+                {
+                    secili.YonNo = (secili.YonNo + 1) % 4;
+                    secili.YatayAynaliMi = (secili.YonNo == 1 || secili.YonNo == 3);
+                    pnlHarita.Invalidate();
+                    return;
+                }
+            }
             if (e.KeyCode == Keys.Escape)
             {
                 EscTusunuIsle();
@@ -544,9 +565,36 @@ namespace EcoGuard.Forms
             }
             else if (kategoriId == "KAT_KONUT")
             {
-                x = AltMenuKartiEkle("EV", "Müstakil Ev (1×1)", "550 EcoTL", Color.FromArgb(56, 189, 248), x, false);
-                x = AltMenuKartiEkle("APARTMAN", "Eko Apartman (2×1)", "950 EcoTL", Color.FromArgb(37, 99, 235), x, false);
-                x = AltMenuKartiEkle("GOKDELEN", "Gökdelen (2×2)", "1600 EcoTL", Color.FromArgb(99, 102, 241), x, false);
+                x = AltMenuKartiEkle("ALT_KONUT_EV", "Müstakil Evler", "4 Farklı Tarz ▸", Color.FromArgb(56, 189, 248), x, true);
+                x = AltMenuKartiEkle("ALT_KONUT_APT", "Apartmanlar", "4 Farklı Tarz ▸", Color.FromArgb(52, 211, 153), x, true);
+                x = AltMenuKartiEkle("ALT_KONUT_KULE", "Gökdelenler", "6 Farklı Tarz ▸", Color.FromArgb(129, 140, 248), x, true);
+                x = AltMenuKartiEkle("AVM", "AVM (3×2)", "1350 EcoTL", Color.FromArgb(236, 72, 153), x, false);
+            }
+            else if (kategoriId == "KAT_KONUT_EV")
+            {
+                x = AltMenuKartiEkle("ALT_KONUT_GERI", "← Geri", "Konutlar", Color.FromArgb(148, 163, 184), x, true);
+                x = AltMenuKartiEkle("EV_1", "Eko Ev (1×1)", "550 EcoTL", Color.FromArgb(56, 189, 248), x, false);
+                x = AltMenuKartiEkle("EV_2", "Havuzlu Villa (1×1)", "550 EcoTL", Color.FromArgb(14, 165, 233), x, false);
+                x = AltMenuKartiEkle("EV_3", "Kır Evi (1×1)", "550 EcoTL", Color.FromArgb(96, 165, 250), x, false);
+                x = AltMenuKartiEkle("EV_4", "Kiremitli Ev (1×1)", "550 EcoTL", Color.FromArgb(245, 158, 11), x, false);
+            }
+            else if (kategoriId == "KAT_KONUT_APT")
+            {
+                x = AltMenuKartiEkle("ALT_KONUT_GERI", "← Geri", "Konutlar", Color.FromArgb(148, 163, 184), x, true);
+                x = AltMenuKartiEkle("APT_1", "Yeşil Apt. (2×1)", "950 EcoTL", Color.FromArgb(52, 211, 153), x, false);
+                x = AltMenuKartiEkle("APT_2", "İkiz Apartman (2×1)", "950 EcoTL", Color.FromArgb(250, 204, 21), x, false);
+                x = AltMenuKartiEkle("APT_3", "Kafeli Apt. (2×1)", "950 EcoTL", Color.FromArgb(251, 146, 60), x, false);
+                x = AltMenuKartiEkle("APT_4", "Tuğlalı Apt. (2×1)", "950 EcoTL", Color.FromArgb(239, 68, 68), x, false);
+            }
+            else if (kategoriId == "KAT_KONUT_KULE")
+            {
+                x = AltMenuKartiEkle("ALT_KONUT_GERI", "← Geri", "Konutlar", Color.FromArgb(148, 163, 184), x, true);
+                x = AltMenuKartiEkle("KULE_1", "Cam Kule (2×2)", "1600 EcoTL", Color.FromArgb(99, 102, 241), x, false);
+                x = AltMenuKartiEkle("KULE_2", "Art-Deco Kule (2×2)", "1600 EcoTL", Color.FromArgb(234, 179, 8), x, false);
+                x = AltMenuKartiEkle("KULE_3", "Siber Kule (2×2)", "1600 EcoTL", Color.FromArgb(6, 182, 212), x, false);
+                x = AltMenuKartiEkle("KULE_4", "Bronz Rezidans (2×2)", "1600 EcoTL", Color.FromArgb(217, 119, 6), x, false);
+                x = AltMenuKartiEkle("KULE_5", "Burgu Kule (2×2)", "1600 EcoTL", Color.FromArgb(168, 85, 247), x, false);
+                x = AltMenuKartiEkle("KULE_6", "Helipad Kule (2×2)", "1600 EcoTL", Color.FromArgb(59, 130, 246), x, false);
             }
             else if (kategoriId == "KAT_ALTYAPI")
             {
@@ -556,8 +604,20 @@ namespace EcoGuard.Forms
                 x = AltMenuKartiEkle("SEBEKE_YUKSELT", "Şebeke Güçlendir", sebMaliyet, Color.FromArgb(14, 165, 233), x, true);
                 x = AltMenuKartiEkle("BORU", "Boru Hattı Döşe", "25 EcoTL / kare", Color.FromArgb(56, 189, 248), x, false);
                 x = AltMenuKartiEkle("SU_POMPASI", "Su Pompası (1×1)", "600 EcoTL", Color.FromArgb(2, 132, 199), x, false);
+                x = AltMenuKartiEkle("TRAFO", "Trafo Merkezi (2×2)", "750 EcoTL", Color.FromArgb(59, 130, 246), x, false);
                 x = AltMenuKartiEkle("TURBIN", "Rüzgar Türbini (1×1)", "650 EcoTL", Color.FromArgb(56, 189, 248), x, false);
                 x = AltMenuKartiEkle("DONUSUM", "Geri Dönüşüm (2×2)", "800 EcoTL", Color.FromArgb(34, 197, 94), x, false);
+            }
+            else if (kategoriId == "KAT_PEYZAJ")
+            {
+                x = AltMenuKartiEkle("PEYZAJ_FIDAN", "Genç Fidan (1×1)", "50 EcoTL", Color.FromArgb(74, 222, 128), x, false);
+                x = AltMenuKartiEkle("PEYZAJ_KIRAZ", "Kiraz Ağacı (1×1)", "95 EcoTL", Color.FromArgb(244, 114, 182), x, false);
+                x = AltMenuKartiEkle("PEYZAJ_PALMIYE", "Palmiye (1×1)", "110 EcoTL", Color.FromArgb(52, 211, 153), x, false);
+                x = AltMenuKartiEkle("PEYZAJ_CIT_CALI", "Çit Çalı (1×1)", "40 EcoTL", Color.FromArgb(132, 204, 22), x, false);
+                x = AltMenuKartiEkle("PEYZAJ_CICEKLI_CALI", "Çiçekli Çalı (1×1)", "55 EcoTL", Color.FromArgb(232, 121, 249), x, false);
+                x = AltMenuKartiEkle("PEYZAJ_BANK", "Park Bankı (1×1)", "65 EcoTL", Color.FromArgb(217, 119, 6), x, false);
+                x = AltMenuKartiEkle("PEYZAJ_LAMBA", "Sokak Lambası (1×1)", "60 EcoTL", Color.FromArgb(250, 204, 21), x, false);
+                x = AltMenuKartiEkle("PEYZAJ_HIDRANT", "Yangın Hidrantı (1×1)", "45 EcoTL", Color.FromArgb(239, 68, 68), x, false);
             }
             else if (kategoriId == "KAT_GUVENLIK")
             {
@@ -639,13 +699,34 @@ namespace EcoGuard.Forms
         {
             switch (kod)
             {
-                case "EV": return "Müstakil Ev (450 EcoTL)";
-                case "APARTMAN": return "Eko Apartman (950 EcoTL)";
-                case "GOKDELEN": return "Gökdelen (1600 EcoTL)";
+                case "EV": case "EV_1": return "Eko Ev (550 EcoTL)";
+                case "EV_2": return "Havuzlu Villa (550 EcoTL)";
+                case "EV_3": return "Kır Evi (550 EcoTL)";
+                case "EV_4": return "Kiremitli Ev (550 EcoTL)";
+                case "APARTMAN": case "APT_1": return "Yeşil Apartman (950 EcoTL)";
+                case "APT_2": return "İkiz Apartman (950 EcoTL)";
+                case "APT_3": return "Kafeli Apartman (950 EcoTL)";
+                case "APT_4": return "Tuğlalı Apartman (950 EcoTL)";
+                case "GOKDELEN": case "KULE_1": return "Cam Kule (1600 EcoTL)";
+                case "KULE_2": return "Art-Deco Kule (1600 EcoTL)";
+                case "KULE_3": return "Siber Kule (1600 EcoTL)";
+                case "KULE_4": return "Bronz Rezidans (1600 EcoTL)";
+                case "KULE_5": return "Burgu Kule (1600 EcoTL)";
+                case "KULE_6": return "Helipad Kule (1600 EcoTL)";
+                case "AVM": return "Alışveriş Merkezi (1350 EcoTL)";
                 case "OKUL": return "Okul & Sağlık (1100 EcoTL)";
                 case "PARK": return "Sosyal Yaşam Parkı (400 EcoTL)";
                 case "DONUSUM": return "Geri Dönüşüm (800 EcoTL)";
                 case "SU_POMPASI": return "Su Pompa İstasyonu (600 EcoTL)";
+                case "TRAFO": return "Trafo Merkezi (750 EcoTL)";
+                case "PEYZAJ_FIDAN": return "Genç Fidan (50 EcoTL)";
+                case "PEYZAJ_KIRAZ": return "Kiraz Ağacı (95 EcoTL)";
+                case "PEYZAJ_PALMIYE": return "Palmiye Ağacı (110 EcoTL)";
+                case "PEYZAJ_CIT_CALI": return "Çit Çalı (40 EcoTL)";
+                case "PEYZAJ_CICEKLI_CALI": return "Çiçekli Çalı (55 EcoTL)";
+                case "PEYZAJ_BANK": return "Park Bankı (65 EcoTL)";
+                case "PEYZAJ_LAMBA": return "Sokak Lambası (60 EcoTL)";
+                case "PEYZAJ_HIDRANT": return "Yangın Hidrantı (45 EcoTL)";
                 case "TURBIN": return "Rüzgar Türbini (650 EcoTL — Yükseklerde güçlü rüzgar!)";
                 case "FABRIKA": return "Sanayi Tesisi (1200 EcoTL)";
                 case "POLIS": return "Polis Merkezi (1000 EcoTL)";
@@ -692,6 +773,11 @@ namespace EcoGuard.Forms
                     : (kod == "YOL_YON_BATI" ? "Batı ←" : "Çift Yönlü")));
                 ModBannerGuncelle("Yön İşareti (" + yonAd + "): Tek şeritli bir yol hücresine sol tıklayın · Çıkış: ESC");
             }
+            else if (kod == "PEYZAJ_BANK" || kod == "PEYZAJ_CIT_CALI")
+            {
+                string[] yonAdlari = { "Alt-Sol ↙", "Alt-Sağ ↘", "Üst-Sağ ↗", "Üst-Sol ↖" };
+                ModBannerGuncelle("İnşa Modu: " + AracTurkceAdi(kod) + " — Yön: " + yonAdlari[peyzajYonNo % 4] + " · Çevirmek için R · Çıkış: ESC");
+            }
             else
             {
                 if (kod == "OKUL" || kod == "PARK" || kod == "FABRIKA")
@@ -705,6 +791,10 @@ namespace EcoGuard.Forms
 
         private void AltHud_EylemTiklandi(string eylem)
         {
+            if (eylem == "ALT_KONUT_EV") { AltHud_KategoriSecildi("KAT_KONUT_EV"); return; }
+            if (eylem == "ALT_KONUT_APT") { AltHud_KategoriSecildi("KAT_KONUT_APT"); return; }
+            if (eylem == "ALT_KONUT_KULE") { AltHud_KategoriSecildi("KAT_KONUT_KULE"); return; }
+            if (eylem == "ALT_KONUT_GERI") { AltHud_KategoriSecildi("KAT_KONUT"); return; }
             if (eylem == "HIZ_0" || eylem == "HIZ_1" || eylem == "HIZ_2" || eylem == "HIZ_3")
             {
                 int yeniHiz = 1;
@@ -2045,6 +2135,11 @@ namespace EcoGuard.Forms
 
                 string insaEdilenTur = aktifInsaTuru;
                 Yapi yeni = YeniYapiUret(insaEdilenTur, r, c);
+                if (yeni is PeyzajSusu)
+                {
+                    yeni.YonNo = peyzajYonNo % 4;
+                    yeni.YatayAynaliMi = (yeni.YonNo == 1 || yeni.YonNo == 3);
+                }
                 string mesaj = motor.YapiInsaEt(yeni);
                 if (motor.HaritaHucresiGetir(r, c) != null)
                 {
@@ -2113,12 +2208,36 @@ namespace EcoGuard.Forms
             switch (turKodu)
             {
                 case "EV": return new MustakilEv(r, c);
+                case "EV_1": { var e = new MustakilEv(r, c); e.StilNo = 1; return e; }
+                case "EV_2": { var e = new MustakilEv(r, c); e.StilNo = 2; return e; }
+                case "EV_3": { var e = new MustakilEv(r, c); e.StilNo = 3; return e; }
+                case "EV_4": { var e = new MustakilEv(r, c); e.StilNo = 4; return e; }
                 case "APARTMAN": return new EkoApartman(r, c);
+                case "APT_1": { var a = new EkoApartman(r, c); a.StilNo = 1; return a; }
+                case "APT_2": { var a = new EkoApartman(r, c); a.StilNo = 2; return a; }
+                case "APT_3": { var a = new EkoApartman(r, c); a.StilNo = 3; return a; }
+                case "APT_4": { var a = new EkoApartman(r, c); a.StilNo = 4; return a; }
                 case "GOKDELEN": return new Gokdelen(r, c);
+                case "KULE_1": { var g = new Gokdelen(r, c); g.StilNo = 1; return g; }
+                case "KULE_2": { var g = new Gokdelen(r, c); g.StilNo = 2; return g; }
+                case "KULE_3": { var g = new Gokdelen(r, c); g.StilNo = 3; return g; }
+                case "KULE_4": { var g = new Gokdelen(r, c); g.StilNo = 4; return g; }
+                case "KULE_5": { var g = new Gokdelen(r, c); g.StilNo = 5; return g; }
+                case "KULE_6": { var g = new Gokdelen(r, c); g.StilNo = 6; return g; }
+                case "AVM": return new AlisverisMerkezi(r, c);
                 case "OKUL": return new SaglikVeEgitimMerkezi(r, c);
                 case "PARK": return new SehirParki(r, c);
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
                 case "SU_POMPASI": return new SuPompasi(r, c);
+                case "TRAFO": return new TrafoMerkezi(r, c);
+                case "PEYZAJ_LAMBA": return new PeyzajSusu(r, c, "LAMBA");
+                case "PEYZAJ_FIDAN": return new PeyzajSusu(r, c, "FIDAN");
+                case "PEYZAJ_HIDRANT": return new PeyzajSusu(r, c, "HIDRANT");
+                case "PEYZAJ_KIRAZ": return new PeyzajSusu(r, c, "KIRAZ");
+                case "PEYZAJ_CIT_CALI": return new PeyzajSusu(r, c, "CIT_CALI");
+                case "PEYZAJ_CICEKLI_CALI": return new PeyzajSusu(r, c, "CICEKLI_CALI");
+                case "PEYZAJ_PALMIYE": return new PeyzajSusu(r, c, "PALMIYE");
+                case "PEYZAJ_BANK": return new PeyzajSusu(r, c, "BANK");
                 case "TURBIN": return new RuzgarTurbini(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);

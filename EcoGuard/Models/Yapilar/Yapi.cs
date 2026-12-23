@@ -46,6 +46,9 @@ namespace EcoGuard.Models.Yapilar
         public int Sutun { get; private set; }
         public int BoyutSatir { get; protected set; }
         public int BoyutSutun { get; protected set; }
+        public int StilNo { get; set; }
+        public bool YatayAynaliMi { get; set; }
+        public int YonNo { get; set; }
         public double InsaMaliyeti { get; protected set; }
 
         public bool AnaHucreMi(int r, int c)
@@ -62,18 +65,26 @@ namespace EcoGuard.Models.Yapilar
         {
             switch (turKodu)
             {
-                case "EV": boyutSatir = 1; boyutSutun = 1; break;
-                case "APARTMAN": boyutSatir = 2; boyutSutun = 1; break;
+                case "EV":
+                case "EV_1": case "EV_2": case "EV_3": case "EV_4":
+                    boyutSatir = 1; boyutSutun = 1; break;
+                case "APARTMAN":
+                case "APT_1": case "APT_2": case "APT_3": case "APT_4":
+                    boyutSatir = 2; boyutSutun = 1; break;
                 case "PARK": boyutSatir = 2; boyutSutun = 2; break;
                 case "DONUSUM": boyutSatir = 2; boyutSutun = 2; break;
                 case "TURBIN": boyutSatir = 1; boyutSutun = 1; break;
                 case "POLIS": boyutSatir = 2; boyutSutun = 2; break;
                 case "ITFAIYE": boyutSatir = 2; boyutSutun = 2; break;
-                case "GOKDELEN": boyutSatir = 2; boyutSutun = 2; break;
+                case "GOKDELEN":
+                case "KULE_1": case "KULE_2": case "KULE_3": case "KULE_4": case "KULE_5": case "KULE_6":
+                    boyutSatir = 2; boyutSutun = 2; break;
+                case "AVM": boyutSatir = 3; boyutSutun = 2; break;
                 case "OKUL": boyutSatir = 3; boyutSutun = 2; break;
                 case "FABRIKA": boyutSatir = 3; boyutSutun = 3; break;
                 case "ASKERI": boyutSatir = 3; boyutSutun = 3; break;
                 case "SU_POMPASI": boyutSatir = 1; boyutSutun = 1; break;
+                case "TRAFO": boyutSatir = 2; boyutSutun = 2; break;
                 default: boyutSatir = 1; boyutSutun = 1; break;
             }
         }

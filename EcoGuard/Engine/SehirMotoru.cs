@@ -1393,7 +1393,7 @@ namespace EcoGuard.Engine
         public bool YapiYolaBagliMi(Yapi y)
         {
             if (y == null) return false;
-            if (y is SehirParki || y is RuzgarTurbini) return true;
+            if (y is SehirParki || y is RuzgarTurbini || y is PeyzajSusu) return true;
             for (int r = y.Satir; r < y.Satir + y.BoyutSatir; r++)
             {
                 for (int c = y.Sutun; c < y.Sutun + y.BoyutSutun; c++)
@@ -2526,13 +2526,16 @@ namespace EcoGuard.Engine
 
         private string YapiTurKoduGetir(Yapi y)
         {
-            if (y is MustakilEv) return "EV";
-            if (y is EkoApartman) return "APARTMAN";
-            if (y is Gokdelen) return "GOKDELEN";
+            if (y is MustakilEv) return y.StilNo > 0 ? "EV_" + y.StilNo : "EV";
+            if (y is EkoApartman) return y.StilNo > 0 ? "APT_" + y.StilNo : "APARTMAN";
+            if (y is Gokdelen) return y.StilNo > 0 ? "KULE_" + y.StilNo : "GOKDELEN";
+            if (y is AlisverisMerkezi) return "AVM";
             if (y is SaglikVeEgitimMerkezi) return "OKUL";
             if (y is SehirParki) return "PARK";
             if (y is GeriDonusumMerkezi) return "DONUSUM";
             if (y is SuPompasi) return "SU_POMPASI";
+            if (y is TrafoMerkezi) return "TRAFO";
+            if (y is PeyzajSusu) return PeyzajSusu.TurKoduOlustur(((PeyzajSusu)y).AltTur);
             if (y is RuzgarTurbini) return "TURBIN";
             if (y is SanayiTesisi) return "FABRIKA";
             if (y is PolisMerkezi) return "POLIS";
@@ -2546,12 +2549,36 @@ namespace EcoGuard.Engine
             switch (kod)
             {
                 case "EV": return new MustakilEv(r, c);
+                case "EV_1": { var e = new MustakilEv(r, c); e.StilNo = 1; return e; }
+                case "EV_2": { var e = new MustakilEv(r, c); e.StilNo = 2; return e; }
+                case "EV_3": { var e = new MustakilEv(r, c); e.StilNo = 3; return e; }
+                case "EV_4": { var e = new MustakilEv(r, c); e.StilNo = 4; return e; }
                 case "APARTMAN": return new EkoApartman(r, c);
+                case "APT_1": { var a = new EkoApartman(r, c); a.StilNo = 1; return a; }
+                case "APT_2": { var a = new EkoApartman(r, c); a.StilNo = 2; return a; }
+                case "APT_3": { var a = new EkoApartman(r, c); a.StilNo = 3; return a; }
+                case "APT_4": { var a = new EkoApartman(r, c); a.StilNo = 4; return a; }
                 case "GOKDELEN": return new Gokdelen(r, c);
+                case "KULE_1": { var g = new Gokdelen(r, c); g.StilNo = 1; return g; }
+                case "KULE_2": { var g = new Gokdelen(r, c); g.StilNo = 2; return g; }
+                case "KULE_3": { var g = new Gokdelen(r, c); g.StilNo = 3; return g; }
+                case "KULE_4": { var g = new Gokdelen(r, c); g.StilNo = 4; return g; }
+                case "KULE_5": { var g = new Gokdelen(r, c); g.StilNo = 5; return g; }
+                case "KULE_6": { var g = new Gokdelen(r, c); g.StilNo = 6; return g; }
+                case "AVM": return new AlisverisMerkezi(r, c);
                 case "OKUL": return new SaglikVeEgitimMerkezi(r, c);
                 case "PARK": return new SehirParki(r, c);
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
                 case "SU_POMPASI": return new SuPompasi(r, c);
+                case "TRAFO": return new TrafoMerkezi(r, c);
+                case "PEYZAJ_LAMBA": return new PeyzajSusu(r, c, "LAMBA");
+                case "PEYZAJ_FIDAN": return new PeyzajSusu(r, c, "FIDAN");
+                case "PEYZAJ_HIDRANT": return new PeyzajSusu(r, c, "HIDRANT");
+                case "PEYZAJ_KIRAZ": return new PeyzajSusu(r, c, "KIRAZ");
+                case "PEYZAJ_CIT_CALI": return new PeyzajSusu(r, c, "CIT_CALI");
+                case "PEYZAJ_CICEKLI_CALI": return new PeyzajSusu(r, c, "CICEKLI_CALI");
+                case "PEYZAJ_PALMIYE": return new PeyzajSusu(r, c, "PALMIYE");
+                case "PEYZAJ_BANK": return new PeyzajSusu(r, c, "BANK");
                 case "TURBIN": return new RuzgarTurbini(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
