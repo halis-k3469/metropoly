@@ -79,11 +79,11 @@ namespace EcoGuard.Rendering
         // Performans & Keskinlik: Aktif Zoom ölçeğinde doğrudan vektörel üretilen statik sahne Bitmap önbelleği.
         // PanX/PanY ve animasyon karelerinde önbellek yeniden çizilmez; 1:1 DrawImageUnscaled ile sıfır bulanıklıkla basılır.
         // Yüksek zoom (>1.60x) değerlerinde dev bitmap ayırmak yerine görünen karolar doğrudan vektörel çizilir.
-        private const int DUNYA_CACHE_GEN = 2560;
-        private const int DUNYA_CACHE_YUK = 1480;
-        private const float DUNYA_CACHE_MERKEZ_X = 1280.0f;
-        private const float DUNYA_CACHE_MERKEZ_Y = 780.0f;
-        private const float MAX_VEKTOR_CACHE_OLCEK = 1.60f;
+        private const int DUNYA_CACHE_GEN = 3600;
+        private const int DUNYA_CACHE_YUK = 2100;
+        private const float DUNYA_CACHE_MERKEZ_X = 1800.0f;
+        private const float DUNYA_CACHE_MERKEZ_Y = 1080.0f;
+        private const float MAX_VEKTOR_CACHE_OLCEK = 0.85f;
 
         private Bitmap statikSahneCache;
         private int statikSahneImza;
@@ -169,8 +169,8 @@ namespace EcoGuard.Rendering
         public void KamerayiSifirla()
         {
             PanX = 0f;
-            PanY = -295f;
             Zoom = 0.72f;
+            PanY = -Sabitler.HARITA_SATIR * TEMEL_KARO_YARIM_YUK * Zoom;
             kameraAcisi = 0f;
             hedefKameraAcisi = 0f;
             KameraDonuyorMu = false;
@@ -220,13 +220,33 @@ namespace EcoGuard.Rendering
             return true;
         }
 
+        private const float MIN_ZOOM = 0.62f;
+        private const float MAX_ZOOM = 2.35f;
+
+        public void KamerayiSinirla()
+        {
+            if (Zoom < MIN_ZOOM) Zoom = MIN_ZOOM;
+            if (Zoom > MAX_ZOOM) Zoom = MAX_ZOOM;
+
+            int n = Sabitler.HARITA_SATIR;
+            float merkezPanY = -n * TEMEL_KARO_YARIM_YUK * Zoom;
+            // Merkezden her yöne en fazla ~11 karo kaydırma -> tüm 40x40 ana kara erişilebilir ama dış boşluk görünmez
+            float maksPanX = n * 0.28f * TEMEL_KARO_YARIM_GEN * Zoom;
+            float maksPanY = n * 0.28f * TEMEL_KARO_YARIM_YUK * Zoom;
+
+            if (PanX < -maksPanX) PanX = -maksPanX;
+            if (PanX > maksPanX) PanX = maksPanX;
+            if (PanY < merkezPanY - maksPanY) PanY = merkezPanY - maksPanY;
+            if (PanY > merkezPanY + maksPanY) PanY = merkezPanY + maksPanY;
+        }
+
         public void ZoomUygula(int ekranGenislik, int ekranYukseklik, Point fareKonumu, int wheelDelta)
         {
             float eskiZoom = Zoom;
             float carpan = wheelDelta > 0 ? 1.13f : 0.885f;
             float yeniZoom = eskiZoom * carpan;
-            if (yeniZoom < 0.36f) yeniZoom = 0.36f;
-            if (yeniZoom > 2.35f) yeniZoom = 2.35f;
+            if (yeniZoom < MIN_ZOOM) yeniZoom = MIN_ZOOM;
+            if (yeniZoom > MAX_ZOOM) yeniZoom = MAX_ZOOM;
 
             if (Math.Abs(yeniZoom - eskiZoom) < 0.001f) return;
 
@@ -239,6 +259,7 @@ namespace EcoGuard.Rendering
             PanX -= dx * (oran - 1.0f);
             PanY -= dy * (oran - 1.0f);
             Zoom = yeniZoom;
+            KamerayiSinirla();
         }
 
         private int ParselHash(int r, int c, int tuz)
@@ -702,6 +723,7 @@ namespace EcoGuard.Rendering
         public void SahneyiCiz(Graphics g, int w, int h, SehirMotoru motor,
             int seciliSatir, int seciliSutun, int fareSatir, int fareSutun, bool insaModuAktif)
         {
+            KamerayiSinirla();
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
@@ -2751,12 +2773,12 @@ namespace EcoGuard.Rendering
                 g.FillPolygon(karaFirca, kara);
             }
 
-            // 4) Yumuşak organik çayır/koruluk ton yamaları (kaba dikdörtgen kutu YOK — yumuşak çokgen/elips!)
+            // 4) Yumuşak organik çayır/koruluk ton yamaları (oyun içi DogalAciliYesilZeminCiz ile birebir aynı palet & şeffaflık)
             Color[] yamaTonlari = new Color[]
             {
-                AtmosferliKaraRengi(Color.FromArgb(148, 196, 102), motor.MevcutHava, motor.MevcutGunZamani),
-                AtmosferliKaraRengi(Color.FromArgb(174, 214, 122), motor.MevcutHava, motor.MevcutGunZamani),
-                AtmosferliKaraRengi(Color.FromArgb(136, 184, 92), motor.MevcutHava, motor.MevcutGunZamani)
+                Color.FromArgb(165, AtmosferliKaraRengi(Color.FromArgb(145, 198, 102), motor.MevcutHava, motor.MevcutGunZamani)),
+                Color.FromArgb(165, AtmosferliKaraRengi(Color.FromArgb(176, 216, 126), motor.MevcutHava, motor.MevcutGunZamani)),
+                Color.FromArgb(165, AtmosferliKaraRengi(Color.FromArgb(156, 204, 110), motor.MevcutHava, motor.MevcutGunZamani))
             };
 
             for (int sr = -1; sr <= 1; sr++)
@@ -2766,20 +2788,20 @@ namespace EcoGuard.Rendering
                     if (sr == 0 && sc == 0) continue;
                     if (!SektorKaraMi(motor, sr, sc)) continue;
 
-                    float r0 = (sr == -1) ? -34f : (sr == 0 ? 0f : n);
-                    float r1 = (sr == -1) ? 0f : (sr == 0 ? n : n + 34f);
-                    float c0 = (sc == -1) ? -34f : (sc == 0 ? 0f : n);
-                    float c1 = (sc == -1) ? 0f : (sc == 0 ? n : n + 34f);
+                    float r0 = (sr == -1) ? -28f : (sr == 0 ? 0f : n);
+                    float r1 = (sr == -1) ? 0f : (sr == 0 ? n : n + 28f);
+                    float c0 = (sc == -1) ? -28f : (sc == 0 ? 0f : n);
+                    float c1 = (sc == -1) ? 0f : (sc == 0 ? n : n + 28f);
 
-                    int yamaSayi = (sr == 0 || sc == 0) ? 4 : 3;
+                    int yamaSayi = (sr == 0 || sc == 0) ? 7 : 4;
                     for (int i = 0; i < yamaSayi; i++)
                     {
                         int h1 = Math.Abs(CevreHash(tohum + 19, sr * 17 + i, sc * 29));
                         int h2 = Math.Abs(CevreHash(tohum + 43, sr * 31, sc * 13 + i));
                         float mr = r0 + 2f + (h1 % 100) / 100f * Math.Max(4f, (r1 - r0) - 4f);
                         float mc = c0 + 2f + (h2 % 100) / 100f * Math.Max(4f, (c1 - c0) - 4f);
-                        float rx = 4.2f + (h1 % 5);
-                        float rc = 4.2f + (h2 % 5);
+                        float rx = 4.0f + (h1 % 5);
+                        float rc = 4.0f + (h2 % 5);
 
                         PointF[] blob = new PointF[10];
                         for (int k = 0; k < 10; k++)
@@ -2798,11 +2820,13 @@ namespace EcoGuard.Rendering
                 }
             }
 
-            // 5) Kara yönlerinden dış ormanın içine doğru uzanan gerçekçi bağlantı otoyolu
+            // 5) Yalnızca harita kenarında GERÇEKTEN yol olan karelerden, birebir aynı genişlik/renk/şeritle dışarı uzat
             DisBaglantiYollariniCiz(g, motor, n, kokX, kokY, dis);
 
-            // 6) Aynı Low-Poly oyun ağaçlarıyla kırsal orman kuşakları (derinlik sıralı!)
-            List<PointF> agacNoktalari = new List<PointF>(64);
+            // 6) Sınırın hemen dışından başlayarak içerisiyle AYNI sıklıkta low-poly ağaçlar
+            List<PointF> agacNoktalari = new List<PointF>(220);
+            float vw = g.VisibleClipBounds.Width;
+            float vh = g.VisibleClipBounds.Height;
             for (int sr = -1; sr <= 1; sr++)
             {
                 for (int sc = -1; sc <= 1; sc++)
@@ -2810,23 +2834,30 @@ namespace EcoGuard.Rendering
                     if (sr == 0 && sc == 0) continue;
                     if (!SektorKaraMi(motor, sr, sc)) continue;
 
-                    float r0 = (sr == -1) ? -22f : (sr == 0 ? 0.5f : n + 1.4f);
-                    float r1 = (sr == -1) ? -1.4f : (sr == 0 ? n - 0.5f : n + 22f);
-                    float c0 = (sc == -1) ? -22f : (sc == 0 ? 0.5f : n + 1.4f);
-                    float c1 = (sc == -1) ? -1.4f : (sc == 0 ? n - 0.5f : n + 22f);
+                    float r0 = (sr == -1) ? -14f : (sr == 0 ? 0.2f : n + 0.6f);
+                    float r1 = (sr == -1) ? -0.6f : (sr == 0 ? n - 0.2f : n + 14f);
+                    float c0 = (sc == -1) ? -14f : (sc == 0 ? 0.2f : n + 0.6f);
+                    float c1 = (sc == -1) ? -0.6f : (sc == 0 ? n - 0.2f : n + 14f);
 
-                    int adet = (sr == 0 || sc == 0) ? 16 : 9;
+                    int adet = (sr == 0 || sc == 0) ? 46 : 18;
                     for (int i = 0; i < adet; i++)
                     {
                         int ha = Math.Abs(CevreHash(tohum + 73, sr * 41 + i * 3, sc * 29 + i));
                         int hb = Math.Abs(CevreHash(tohum + 109, sr * 19 + i, sc * 47 + i * 5));
-                        float ar = r0 + (ha % 1000) / 1000f * Math.Max(1f, r1 - r0);
-                        float ac = c0 + (hb % 1000) / 1000f * Math.Max(1f, c1 - c0);
+                        float ar = r0 + (ha % 1000) / 1000f * Math.Max(0.5f, r1 - r0);
+                        float ac = c0 + (hb % 1000) / 1000f * Math.Max(0.5f, c1 - c0);
 
-                        // Bağlantı otoyollarının tam üstüne ağaç koyma
-                        if (Math.Abs(ar - 10.0f) < 1.3f && (!motor.BatiDenizMi || !motor.DoguDenizMi)) continue;
-                        if (Math.Abs(ac - 10.0f) < 1.3f && (!motor.KuzeyDenizMi || !motor.GuneyDenizMi)) continue;
+                        // Kenarda gerçek bir yol uzantısı varsa o yolun üstüne ağaç koyma!
+                        if (sr == -1 && motor.YolVarMi(0, Math.Max(0, Math.Min(n - 1, (int)ac)))) continue;
+                        if (sr == 1 && motor.YolVarMi(n - 1, Math.Max(0, Math.Min(n - 1, (int)ac)))) continue;
+                        if (sc == -1 && motor.YolVarMi(Math.Max(0, Math.Min(n - 1, (int)ar)), 0)) continue;
+                        if (sc == 1 && motor.YolVarMi(Math.Max(0, Math.Min(n - 1, (int)ar)), n - 1)) continue;
 
+                        PointF ekran = IzometrikNokta(ar, ac, 0f, kokX, kokY);
+                        if (vw > 0 && vh > 0 && (ekran.X < -120 || ekran.X > vw + 120 || ekran.Y < -140 || ekran.Y > vh + 140))
+                        {
+                            continue;
+                        }
                         agacNoktalari.Add(new PointF(ar, ac));
                     }
                 }
@@ -2844,7 +2875,7 @@ namespace EcoGuard.Rendering
             {
                 PointF ap = agacNoktalari[i];
                 int h = Math.Abs(CevreHash(tohum + 131, (int)(ap.X * 10), (int)(ap.Y * 10)));
-                float olcek = 0.72f + (h % 35) / 100f;
+                float olcek = 0.78f + (h % 34) / 100f;
                 bool pembe = (h % 14 == 0);
                 LowPolyAgacCiz(g, kokX, kokY, ap.X, ap.Y, olcek, pembe);
             }
@@ -2852,47 +2883,114 @@ namespace EcoGuard.Rendering
 
         private void DisBaglantiYollariniCiz(Graphics g, SehirMotoru motor, int n, float kokX, float kokY, float dis)
         {
-            Color asfalt = AtmosferliKaraRengi(Color.FromArgb(88, 94, 102), motor.MevcutHava, motor.MevcutGunZamani);
-            Color serit = AtmosferliKaraRengi(Color.FromArgb(245, 208, 72), motor.MevcutHava, motor.MevcutGunZamani);
-            Color bordur = AtmosferliKaraRengi(Color.FromArgb(196, 202, 208), motor.MevcutHava, motor.MevcutGunZamani);
-
-            using (Brush af = new SolidBrush(asfalt))
-            using (Pen bp = new Pen(bordur, Math.Max(1f, 1.5f * Zoom)))
-            using (Pen sp = new Pen(serit, Math.Max(1f, 1.6f * Zoom)))
+            // Sadece kara kenarında GERÇEKTEN yol olan karelerden, birebir aynı genişlik, kaldırım, asfalt ve şeritlerle devam et!
+            if (!motor.KuzeyDenizMi)
             {
-                sp.DashStyle = DashStyle.Dash;
-                // Merkez bulvar hizasından (r=9.4..10.6 veya c=9.4..10.6) kara kenarlarına uzanan otoyol
-                if (!motor.KuzeyDenizMi)
-                    TekBaglantiYoluCiz(g, af, bp, sp, -dis, 9.45f, 0.05f, 10.55f, true, kokX, kokY);
-                if (!motor.GuneyDenizMi)
-                    TekBaglantiYoluCiz(g, af, bp, sp, n - 0.05f, 9.45f, n + dis, 10.55f, true, kokX, kokY);
-                if (!motor.BatiDenizMi)
-                    TekBaglantiYoluCiz(g, af, bp, sp, 9.45f, -dis, 10.55f, 0.05f, false, kokX, kokY);
-                if (!motor.DoguDenizMi)
-                    TekBaglantiYoluCiz(g, af, bp, sp, 9.45f, n - 0.05f, 10.55f, n + dis, false, kokX, kokY);
+                for (int c = 0; c < n; c++)
+                {
+                    AraziTipi t = motor.AraziTipiGetir(0, c);
+                    if (t == AraziTipi.TekSeritliYol || t == AraziTipi.CiftSeritliYol)
+                        KenarYolUzantisiCiz(g, motor, -dis, c, 0f, c + 1f, true, t == AraziTipi.CiftSeritliYol, kokX, kokY);
+                }
+            }
+            if (!motor.GuneyDenizMi)
+            {
+                for (int c = 0; c < n; c++)
+                {
+                    AraziTipi t = motor.AraziTipiGetir(n - 1, c);
+                    if (t == AraziTipi.TekSeritliYol || t == AraziTipi.CiftSeritliYol)
+                        KenarYolUzantisiCiz(g, motor, n, c, n + dis, c + 1f, true, t == AraziTipi.CiftSeritliYol, kokX, kokY);
+                }
+            }
+            if (!motor.BatiDenizMi)
+            {
+                for (int r = 0; r < n; r++)
+                {
+                    AraziTipi t = motor.AraziTipiGetir(r, 0);
+                    if (t == AraziTipi.TekSeritliYol || t == AraziTipi.CiftSeritliYol)
+                        KenarYolUzantisiCiz(g, motor, r, -dis, r + 1f, 0f, false, t == AraziTipi.CiftSeritliYol, kokX, kokY);
+                }
+            }
+            if (!motor.DoguDenizMi)
+            {
+                for (int r = 0; r < n; r++)
+                {
+                    AraziTipi t = motor.AraziTipiGetir(r, n - 1);
+                    if (t == AraziTipi.TekSeritliYol || t == AraziTipi.CiftSeritliYol)
+                        KenarYolUzantisiCiz(g, motor, r, n, r + 1f, n + dis, false, t == AraziTipi.CiftSeritliYol, kokX, kokY);
+                }
             }
         }
 
-        private void TekBaglantiYoluCiz(Graphics g, Brush asfalt, Pen bordur, Pen serit,
-            float r0, float c0, float r1, float c1, bool rYonluMu, float kokX, float kokY)
+        private void KenarYolUzantisiCiz(Graphics g, SehirMotoru motor,
+            float r0, float c0, float r1, float c1, bool rYonluMu, bool ciftSeritMi, float kokX, float kokY)
         {
-            PointF[] yol = new PointF[]
+            Color kaldirimRenk = ciftSeritMi ? Color.FromArgb(226, 232, 240) : Color.FromArgb(208, 216, 226);
+            Color asfaltRenk = ciftSeritMi ? Color.FromArgb(64, 74, 86) : Color.FromArgb(96, 106, 120);
+            float pay = ciftSeritMi ? 0.04f : 0.14f;
+
+            PointF[] kaldirim = new PointF[]
             {
                 IzometrikNokta(r0, c0, 0f, kokX, kokY),
                 IzometrikNokta(r0, c1, 0f, kokX, kokY),
                 IzometrikNokta(r1, c1, 0f, kokX, kokY),
                 IzometrikNokta(r1, c0, 0f, kokX, kokY)
             };
-            g.FillPolygon(asfalt, yol);
-            g.DrawPolygon(bordur, yol);
+            using (Brush kf = new SolidBrush(AtmosferliKaraRengi(kaldirimRenk, motor.MevcutHava, motor.MevcutGunZamani)))
+            {
+                g.FillPolygon(kf, kaldirim);
+            }
 
-            PointF m1 = rYonluMu
-                ? IzometrikNokta(r0, (c0 + c1) * 0.5f, 0f, kokX, kokY)
-                : IzometrikNokta((r0 + r1) * 0.5f, c0, 0f, kokX, kokY);
-            PointF m2 = rYonluMu
-                ? IzometrikNokta(r1, (c0 + c1) * 0.5f, 0f, kokX, kokY)
-                : IzometrikNokta((r0 + r1) * 0.5f, c1, 0f, kokX, kokY);
-            g.DrawLine(serit, m1, m2);
+            float ar0 = rYonluMu ? r0 : r0 + pay;
+            float ar1 = rYonluMu ? r1 : r1 - pay;
+            float ac0 = rYonluMu ? c0 + pay : c0;
+            float ac1 = rYonluMu ? c1 - pay : c1;
+
+            PointF[] asfalt = new PointF[]
+            {
+                IzometrikNokta(ar0, ac0, 0.5f, kokX, kokY),
+                IzometrikNokta(ar0, ac1, 0.5f, kokX, kokY),
+                IzometrikNokta(ar1, ac1, 0.5f, kokX, kokY),
+                IzometrikNokta(ar1, ac0, 0.5f, kokX, kokY)
+            };
+            using (Brush af = new SolidBrush(AtmosferliKaraRengi(asfaltRenk, motor.MevcutHava, motor.MevcutGunZamani)))
+            {
+                g.FillPolygon(af, asfalt);
+            }
+
+            if (ciftSeritMi)
+            {
+                using (Pen sariRefuj = new Pen(Color.FromArgb(250, 204, 21), Math.Max(1.2f, 1.8f * Zoom)))
+                using (Pen beyazSerit = new Pen(Color.FromArgb(225, 248, 250, 252), Math.Max(1f, 1.3f * Zoom)))
+                {
+                    beyazSerit.DashStyle = DashStyle.Dash;
+                    if (rYonluMu)
+                    {
+                        g.DrawLine(sariRefuj, IzometrikNokta(r0, c0 + 0.48f, 0.7f, kokX, kokY), IzometrikNokta(r1, c0 + 0.48f, 0.7f, kokX, kokY));
+                        g.DrawLine(sariRefuj, IzometrikNokta(r0, c0 + 0.52f, 0.7f, kokX, kokY), IzometrikNokta(r1, c0 + 0.52f, 0.7f, kokX, kokY));
+                        g.DrawLine(beyazSerit, IzometrikNokta(r0, c0 + 0.26f, 0.7f, kokX, kokY), IzometrikNokta(r1, c0 + 0.26f, 0.7f, kokX, kokY));
+                        g.DrawLine(beyazSerit, IzometrikNokta(r0, c0 + 0.74f, 0.7f, kokX, kokY), IzometrikNokta(r1, c0 + 0.74f, 0.7f, kokX, kokY));
+                    }
+                    else
+                    {
+                        g.DrawLine(sariRefuj, IzometrikNokta(r0 + 0.48f, c0, 0.7f, kokX, kokY), IzometrikNokta(r0 + 0.48f, c1, 0.7f, kokX, kokY));
+                        g.DrawLine(sariRefuj, IzometrikNokta(r0 + 0.52f, c0, 0.7f, kokX, kokY), IzometrikNokta(r0 + 0.52f, c1, 0.7f, kokX, kokY));
+                        g.DrawLine(beyazSerit, IzometrikNokta(r0 + 0.26f, c0, 0.7f, kokX, kokY), IzometrikNokta(r0 + 0.26f, c1, 0.7f, kokX, kokY));
+                        g.DrawLine(beyazSerit, IzometrikNokta(r0 + 0.74f, c0, 0.7f, kokX, kokY), IzometrikNokta(r0 + 0.74f, c1, 0.7f, kokX, kokY));
+                    }
+                }
+            }
+            else
+            {
+                using (Pen serit = new Pen(Color.FromArgb(225, 248, 250, 252), Math.Max(1f, 1.4f * Zoom)))
+                {
+                    serit.DashStyle = DashStyle.Dash;
+                    if (rYonluMu)
+                        g.DrawLine(serit, IzometrikNokta(r0, c0 + 0.5f, 0.6f, kokX, kokY), IzometrikNokta(r1, c0 + 0.5f, 0.6f, kokX, kokY));
+                    else
+                        g.DrawLine(serit, IzometrikNokta(r0 + 0.5f, c0, 0.6f, kokX, kokY), IzometrikNokta(r0 + 0.5f, c1, 0.6f, kokX, kokY));
+                }
+            }
         }
 
         private void KiyiVeSinirCiz(Graphics g, SehirMotoru motor, int n, float kokX, float kokY)
@@ -2907,20 +3005,7 @@ namespace EcoGuard.Rendering
 
         private void OyunSiniriCiz(Graphics g, SehirMotoru motor, int n, float kokX, float kokY)
         {
-            PointF c00 = IzometrikNokta(0f, 0f, 0.2f, kokX, kokY);
-            PointF c01 = IzometrikNokta(0f, n, 0.2f, kokX, kokY);
-            PointF c11 = IzometrikNokta(n, n, 0.2f, kokX, kokY);
-            PointF c10 = IzometrikNokta(n, 0f, 0.2f, kokX, kokY);
-
-            // Kara kenarlarında inşa alanını belli eden çok hafif kesik sınır çizgisi
-            using (Pen sinirKalem = new Pen(Color.FromArgb(75, 255, 255, 255), 1.2f))
-            {
-                sinirKalem.DashStyle = DashStyle.Dash;
-                if (!motor.KuzeyDenizMi) g.DrawLine(sinirKalem, c00, c01);
-                if (!motor.GuneyDenizMi) g.DrawLine(sinirKalem, c10, c11);
-                if (!motor.BatiDenizMi) g.DrawLine(sinirKalem, c00, c10);
-                if (!motor.DoguDenizMi) g.DrawLine(sinirKalem, c01, c11);
-            }
+            // İç ve dış alan kesintisiz tek bir kıta gibi görünsün diye yapay kesik çizgi sınırı kaldırıldı.
         }
 
         private void AnaOyunZeminiCiz(Graphics g, int n, float kokX, float kokY)
@@ -3015,10 +3100,10 @@ namespace EcoGuard.Rendering
 
         private void TekSeritliYolKarosuCiz(Graphics g, SehirMotoru motor, int gr, int gc, float kokX, float kokY, PointF[] karo)
         {
-            bool kuzey = gr > 0 && motor.YolVarMi(gr - 1, gc);
-            bool guney = gr < Sabitler.HARITA_SATIR - 1 && motor.YolVarMi(gr + 1, gc);
-            bool bati = gc > 0 && motor.YolVarMi(gr, gc - 1);
-            bool dogu = gc < Sabitler.HARITA_SUTUN - 1 && motor.YolVarMi(gr, gc + 1);
+            bool kuzey = (gr > 0 && motor.YolVarMi(gr - 1, gc)) || (gr == 0 && !motor.KuzeyDenizMi);
+            bool guney = (gr < Sabitler.HARITA_SATIR - 1 && motor.YolVarMi(gr + 1, gc)) || (gr == Sabitler.HARITA_SATIR - 1 && !motor.GuneyDenizMi);
+            bool bati = (gc > 0 && motor.YolVarMi(gr, gc - 1)) || (gc == 0 && !motor.BatiDenizMi);
+            bool dogu = (gc < Sabitler.HARITA_SUTUN - 1 && motor.YolVarMi(gr, gc + 1)) || (gc == Sabitler.HARITA_SUTUN - 1 && !motor.DoguDenizMi);
 
             // Kaldırım tabanı
             using (Brush kaldirim = new SolidBrush(Color.FromArgb(208, 216, 226)))
@@ -3079,10 +3164,10 @@ namespace EcoGuard.Rendering
 
         private void CiftSeritliBulvarKarosuCiz(Graphics g, SehirMotoru motor, int gr, int gc, float kokX, float kokY, PointF[] karo)
         {
-            bool kuzey = gr > 0 && motor.YolVarMi(gr - 1, gc);
-            bool guney = gr < Sabitler.HARITA_SATIR - 1 && motor.YolVarMi(gr + 1, gc);
-            bool bati = gc > 0 && motor.YolVarMi(gr, gc - 1);
-            bool dogu = gc < Sabitler.HARITA_SUTUN - 1 && motor.YolVarMi(gr, gc + 1);
+            bool kuzey = (gr > 0 && motor.YolVarMi(gr - 1, gc)) || (gr == 0 && !motor.KuzeyDenizMi);
+            bool guney = (gr < Sabitler.HARITA_SATIR - 1 && motor.YolVarMi(gr + 1, gc)) || (gr == Sabitler.HARITA_SATIR - 1 && !motor.GuneyDenizMi);
+            bool bati = (gc > 0 && motor.YolVarMi(gr, gc - 1)) || (gc == 0 && !motor.BatiDenizMi);
+            bool dogu = (gc < Sabitler.HARITA_SUTUN - 1 && motor.YolVarMi(gr, gc + 1)) || (gc == Sabitler.HARITA_SUTUN - 1 && !motor.DoguDenizMi);
             int komsuSayisi = (kuzey ? 1 : 0) + (guney ? 1 : 0) + (bati ? 1 : 0) + (dogu ? 1 : 0);
 
             using (Brush kaldirim = new SolidBrush(Color.FromArgb(226, 232, 240)))
@@ -3172,13 +3257,18 @@ namespace EcoGuard.Rendering
             else if (varyasyon == 1) yamaRengi = Color.FromArgb(176, 216, 126);
             else yamaRengi = Color.FromArgb(156, 204, 110);
 
+            float r0y = Math.Max(0.0f, 0.02f + Math.Abs(o1) * 0.4f);
+            float c0y = Math.Max(0.0f, 0.02f + Math.Abs(o2) * 0.4f);
+            float r1y = Math.Min(1.0f, 0.98f - Math.Abs(o3) * 0.4f);
+            float c1y = Math.Min(1.0f, 0.98f - Math.Abs(o1) * 0.4f);
+
             PointF[] dogalYama = new PointF[]
             {
-                IzometrikNokta(gr - 0.08f + o1, gc + 0.22f + o2, 0f, kokX, kokY),
-                IzometrikNokta(gr + 0.18f + o2, gc + 1.08f + o3, 0f, kokX, kokY),
-                IzometrikNokta(gr + 0.88f + o3, gc + 1.05f - o1, 0f, kokX, kokY),
-                IzometrikNokta(gr + 1.10f - o2, gc + 0.62f + o1, 0f, kokX, kokY),
-                IzometrikNokta(gr + 0.82f + o1, gc - 0.08f + o3, 0f, kokX, kokY)
+                IzometrikNokta(gr + r0y, gc + 0.22f + Math.Abs(o2) * 0.5f, 0f, kokX, kokY),
+                IzometrikNokta(gr + 0.20f + Math.Abs(o2) * 0.5f, gc + c1y, 0f, kokX, kokY),
+                IzometrikNokta(gr + 0.84f - Math.Abs(o3) * 0.4f, gc + c1y, 0f, kokX, kokY),
+                IzometrikNokta(gr + r1y, gc + 0.58f + o1 * 0.5f, 0f, kokX, kokY),
+                IzometrikNokta(gr + 0.80f - Math.Abs(o1) * 0.4f, gc + c0y, 0f, kokX, kokY)
             };
 
             using (Brush yamaFirca = new SolidBrush(Color.FromArgb(165, yamaRengi)))
