@@ -125,7 +125,8 @@ namespace EcoGuard.Rendering
             Agac = 0,
             Bina = 1,
             SivilArac = 2,
-            GorevAraci = 3
+            GorevAraci = 3,
+            SokakLambasi = 4
         }
 
         private struct DerinlikNesne
@@ -1002,15 +1003,13 @@ namespace EcoGuard.Rendering
             // 5) Yelkenli tekne salınımı (yalnızca deniz olan kenarlarda!)
             YelkenliTekneleriCiz(g, motor, n, kokX, kokY);
 
-            // 6) TÜM 3D NESNELER (binalar + şantiyeler + ağaç/çalılar + sivil/polis/itfaiye araçları)
+            // 6) TÜM 3D NESNELER (binalar + şantiyeler + ağaç/çalılar + sivil/polis/itfaiye araçları + sokak lambaları)
             //    TEK BİR DERİNLİK LİSTESİNDE arkadan öne (painter's algorithm) sıralanarak çizilir!
-            //    Sıfır çatıda ağaç, sıfır bina üstünde araba!
             Tum3DNesneleriSiraliCiz(g, motor, n, kokX, kokY, w, h, seciliSatir, seciliSutun);
 
-            // 6) Gece/Akşam yol lambaları ışığı, atmosfer ve hava katmanı
+            // 7) Gece/Akşam atmosferi ve hava katmanı
             if (motor.MevcutGunZamani != GunZamani.Gunduz)
             {
-                SokakLambalariIsigiCiz(g, motor, n, kokX, kokY);
                 GeceAksamAtmosferiCiz(g, w, h, motor.MevcutGunZamani);
             }
 
@@ -1633,6 +1632,61 @@ namespace EcoGuard.Rendering
                 });
             }
 
+            // 4) Sokak lambaları (her zaman görünür; bina/ağaç/araçlarla aynı derinlik sırasında!)
+            if (Zoom >= 0.40f)
+            {
+                for (int r = 0; r < n; r++)
+                {
+                    for (int c = 0; c < n; c++)
+                    {
+                        if (!motor.YolVarMi(r, c)) continue;
+
+                        bool kuzey = (r > 0 && motor.YolVarMi(r - 1, c));
+                        bool guney = (r < n - 1 && motor.YolVarMi(r + 1, c));
+                        bool bati = (c > 0 && motor.YolVarMi(r, c - 1));
+                        bool dogu = (c < n - 1 && motor.YolVarMi(r, c + 1));
+
+                        bool dikeyDuz = (kuzey || guney) && !bati && !dogu;
+                        bool yatayDuz = (bati || dogu) && !kuzey && !guney;
+
+                        float tabanR, tabanC, fenerR, fenerC;
+                        if (dikeyDuz)
+                        {
+                            if (r % 2 != 0) continue;
+                            tabanR = r + 0.50f;
+                            tabanC = c + 0.08f;
+                            fenerR = tabanR;
+                            fenerC = c + 0.36f;
+                        }
+                        else if (yatayDuz)
+                        {
+                            if (c % 2 != 0) continue;
+                            tabanR = r + 0.08f;
+                            tabanC = c + 0.50f;
+                            fenerR = r + 0.36f;
+                            fenerC = tabanC;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+
+                        if (!EkranIcindeMi(IzometrikNokta(tabanR, tabanC, 0f, kokX, kokY), ekranW, ekranH)) continue;
+
+                        nesneler.Add(new DerinlikNesne
+                        {
+                            Tur = DerinlikNesneTuru.SokakLambasi,
+                            AracR = tabanR,
+                            AracC = tabanC,
+                            DirR = dikeyDuz ? 1 : 0, // 1 = dikey (fenerC kaydır), 0 = yatay (fenerR kaydır)
+                            Satir = r,
+                            Sutun = c,
+                            Derinlik = IzometrikDerinlik(tabanR, tabanC, n)
+                        });
+                    }
+                }
+            }
+
             // Tek seferlik arkadan öne derinlik sıralaması
             nesneler.Sort((a, b) => a.Derinlik.CompareTo(b.Derinlik));
 
@@ -1666,9 +1720,16 @@ namespace EcoGuard.Rendering
                     float aciRadyan = EkranYonuRadyanHesapla(item.DirR, item.DirC);
                     PrototipAracCiz(g, kokX, kokY, item.AracR, item.AracC, item.SivilAracRef.Tip, dunyaSutunYonu, aciRadyan);
                 }
-                else
+                else if (item.Tur == DerinlikNesneTuru.GorevAraci)
                 {
                     ItfaiyeAraciCiz(g, item.GorevAraciRef, item.AracR, item.AracC, kokX, kokY);
+                }
+                else
+                {
+                    bool dikeyDuz = (item.DirR == 1);
+                    float fenerR = dikeyDuz ? item.AracR : (item.Satir + 0.36f);
+                    float fenerC = dikeyDuz ? (item.Sutun + 0.36f) : item.AracC;
+                    TekSokakLambasiCiz(g, motor.MevcutGunZamani, item.AracR, item.AracC, fenerR, fenerC, kokX, kokY);
                 }
             }
         }
@@ -4340,24 +4401,97 @@ namespace EcoGuard.Rendering
             }
         }
 
-        private void SokakLambalariIsigiCiz(Graphics g, SehirMotoru motor, int n, float kokX, float kokY)
+        private void TekSokakLambasiCiz(Graphics g, GunZamani gunZamani,
+            float tabanR, float tabanC, float fenerR, float fenerC, float kokX, float kokY)
         {
-            int alfa = (motor.MevcutGunZamani == GunZamani.Gece) ? 115 : 62;
-            float rHalo = Math.Max(4f, 11f * Zoom);
-            using (Brush halo = new SolidBrush(Color.FromArgb(alfa, 253, 224, 71)))
-            using (Brush cekirdek = new SolidBrush(Color.FromArgb(220, 255, 250, 210)))
-            {
-                for (int r = 0; r < n; r++)
-                {
-                    for (int c = 0; c < n; c++)
-                    {
-                        if (!motor.YolVarMi(r, c)) continue;
-                        if ((r + c) % 2 != 0) continue;
+            bool isikAcik = (gunZamani != GunZamani.Gunduz);
+            bool gece = (gunZamani == GunZamani.Gece);
+            int koniUstAlfa = gece ? 96 : 52;
+            int zeminAlfa = gece ? 82 : 40;
+            float s = Zoom;
 
-                        PointF p = IzometrikNokta(r + 0.12f, c + 0.12f, 6.5f, kokX, kokY);
-                        g.FillEllipse(halo, p.X - rHalo, p.Y - rHalo * 0.65f, rHalo * 2f, rHalo * 1.3f);
-                        g.FillEllipse(cekirdek, p.X - 2f * Zoom, p.Y - 2f * Zoom, 4f * Zoom, 4f * Zoom);
+            PointF taban = IzometrikNokta(tabanR, tabanC, 0.5f, kokX, kokY);
+            float direkYuk = 19f * s;
+            PointF direkUst = new PointF(taban.X, taban.Y - direkYuk);
+            PointF fenerAski = IzometrikNokta(fenerR, fenerC, 19.5f, kokX, kokY);
+            PointF kolDirsek = new PointF(
+                taban.X + (fenerAski.X - taban.X) * 0.32f,
+                Math.Min(direkUst.Y, fenerAski.Y) - 3.2f * s);
+            PointF fenerMerkez = new PointF(fenerAski.X, fenerAski.Y + 3.6f * s);
+
+            if (isikAcik)
+            {
+                PointF isikZemin = IzometrikNokta(fenerR, fenerC, 0.6f, kokX, kokY);
+                float koniYariGen = 15.5f * s;
+                float havuzYariYuk = 6.2f * s;
+
+                PointF[] koni = new PointF[]
+                {
+                    new PointF(fenerMerkez.X - 2.6f * s, fenerMerkez.Y + 1.5f * s),
+                    new PointF(fenerMerkez.X + 2.6f * s, fenerMerkez.Y + 1.5f * s),
+                    new PointF(isikZemin.X + koniYariGen, isikZemin.Y + havuzYariYuk * 0.25f),
+                    new PointF(isikZemin.X - koniYariGen, isikZemin.Y + havuzYariYuk * 0.25f)
+                };
+                using (LinearGradientBrush koniFirca = new LinearGradientBrush(
+                    new PointF(fenerMerkez.X, fenerMerkez.Y),
+                    new PointF(isikZemin.X, isikZemin.Y + havuzYariYuk * 0.4f),
+                    Color.FromArgb(koniUstAlfa, 255, 224, 130),
+                    Color.FromArgb(0, 255, 198, 88)))
+                {
+                    g.FillPolygon(koniFirca, koni);
+                }
+
+                using (GraphicsPath havuzYol = new GraphicsPath())
+                {
+                    havuzYol.AddEllipse(isikZemin.X - koniYariGen, isikZemin.Y - havuzYariYuk,
+                        koniYariGen * 2f, havuzYariYuk * 2f);
+                    using (PathGradientBrush havuzFirca = new PathGradientBrush(havuzYol))
+                    {
+                        havuzFirca.CenterColor = Color.FromArgb(zeminAlfa, 255, 220, 120);
+                        havuzFirca.SurroundColors = new Color[] { Color.FromArgb(0, 255, 196, 80) };
+                        g.FillPath(havuzFirca, havuzYol);
                     }
+                }
+            }
+
+            using (Pen kaidePen = new Pen(Color.FromArgb(230, 38, 44, 52), Math.Max(2.2f, 4.2f * s)))
+            using (Pen direkPen = new Pen(Color.FromArgb(240, 48, 56, 66), Math.Max(1.3f, 2.1f * s)))
+            using (Pen kolPen = new Pen(Color.FromArgb(240, 54, 64, 74), Math.Max(1.2f, 1.8f * s)))
+            using (SolidBrush sapkaFirca = new SolidBrush(Color.FromArgb(245, 36, 42, 50)))
+            using (SolidBrush camFirca = new SolidBrush(isikAcik ? Color.FromArgb(248, 255, 232, 150) : Color.FromArgb(220, 182, 200, 212)))
+            using (SolidBrush cekirdekFirca = new SolidBrush(Color.FromArgb(255, 255, 250, 224)))
+            {
+                direkPen.StartCap = LineCap.Round;
+                direkPen.EndCap = LineCap.Round;
+                kolPen.LineJoin = LineJoin.Round;
+
+                g.DrawLine(kaidePen, taban.X, taban.Y + 0.5f * s, taban.X, taban.Y - 4.2f * s);
+                g.DrawLine(direkPen, taban.X, taban.Y, direkUst.X, direkUst.Y);
+                g.DrawLines(kolPen, new PointF[] { direkUst, kolDirsek, fenerAski });
+
+                PointF[] camGovde = new PointF[]
+                {
+                    new PointF(fenerAski.X - 3.0f * s, fenerAski.Y + 1.8f * s),
+                    new PointF(fenerAski.X + 3.0f * s, fenerAski.Y + 1.8f * s),
+                    new PointF(fenerAski.X + 2.0f * s, fenerAski.Y + 6.4f * s),
+                    new PointF(fenerAski.X - 2.0f * s, fenerAski.Y + 6.4f * s)
+                };
+                g.FillPolygon(camFirca, camGovde);
+                if (isikAcik)
+                {
+                    g.FillEllipse(cekirdekFirca, fenerMerkez.X - 1.5f * s, fenerMerkez.Y - 1.5f * s, 3.0f * s, 3.0f * s);
+                }
+
+                PointF[] sapka = new PointF[]
+                {
+                    new PointF(fenerAski.X, fenerAski.Y - 1.2f * s),
+                    new PointF(fenerAski.X + 4.2f * s, fenerAski.Y + 2.0f * s),
+                    new PointF(fenerAski.X - 4.2f * s, fenerAski.Y + 2.0f * s)
+                };
+                g.FillPolygon(sapkaFirca, sapka);
+                using (Pen fenerAlt = new Pen(sapkaFirca, Math.Max(0.8f, 1.0f * s)))
+                {
+                    g.DrawPolygon(fenerAlt, camGovde);
                 }
             }
         }
