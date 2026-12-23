@@ -178,24 +178,119 @@ namespace EcoGuard.Forms
             int w = pnlYeniSehirForm.Width;
             int h = pnlYeniSehirForm.Height;
 
-            using (Pen ekoKenar = new Pen(Color.FromArgb(34, 165, 91), 2f))
+            // 1) Koyu lacivert-slate oyun kartı gradyan gövdesi
+            using (LinearGradientBrush arka = new LinearGradientBrush(
+                new Rectangle(0, 0, w, h),
+                Color.FromArgb(24, 46, 62),
+                Color.FromArgb(14, 28, 40),
+                90f))
             {
-                g.DrawRectangle(ekoKenar, 1, 1, w - 3, h - 3);
-            }
-            using (LinearGradientBrush ustSerit = new LinearGradientBrush(
-                new Rectangle(0, 0, w, 6),
-                Color.FromArgb(34, 197, 94),
-                Color.FromArgb(20, 184, 166),
-                0f))
-            {
-                g.FillRectangle(ustSerit, 0, 0, w, 6);
+                g.FillRectangle(arka, 0, 0, w, h);
             }
 
-            using (SolidBrush yaprak1 = new SolidBrush(Color.FromArgb(40, 34, 197, 94)))
-            using (SolidBrush yaprak2 = new SolidBrush(Color.FromArgb(55, 22, 163, 74)))
+            // 2) Altın/bronz dış çerçeve + iç turkuaz ince çizgi
+            using (Pen disAltin = new Pen(Color.FromArgb(217, 174, 92), 3.0f))
             {
-                g.FillEllipse(yaprak1, w - 62, 14, 34, 18);
-                g.FillEllipse(yaprak2, w - 42, 24, 24, 14);
+                g.DrawRectangle(disAltin, 2, 2, w - 5, h - 5);
+            }
+            using (Pen icCizgi = new Pen(Color.FromArgb(70, 125, 211, 252), 1.2f))
+            {
+                g.DrawRectangle(icCizgi, 7, 7, w - 15, h - 15);
+            }
+
+            // 3) 4 köşede küçük altın-turkuaz elmas köşe süsleri
+            PointF[] koseler = { new PointF(9, 9), new PointF(w - 10, 9), new PointF(9, h - 10), new PointF(w - 10, h - 10) };
+            using (SolidBrush elmasFirca = new SolidBrush(Color.FromArgb(56, 189, 248)))
+            using (Pen elmasKenar = new Pen(Color.FromArgb(245, 208, 120), 1.6f))
+            {
+                foreach (PointF k in koseler)
+                {
+                    PointF[] elmas = { new PointF(k.X, k.Y - 6), new PointF(k.X + 6, k.Y), new PointF(k.X, k.Y + 6), new PointF(k.X - 6, k.Y) };
+                    g.FillPolygon(elmasFirca, elmas);
+                    g.DrawPolygon(elmasKenar, elmas);
+                }
+            }
+
+            // 4) Üst orta armalı METROPOLY — Belediye Başkanı Girişi şeridi
+            using (GraphicsPath serit = YuvarlatilmisDikdortgen(new RectangleF(58, 16, w - 116, 74), 14f))
+            using (LinearGradientBrush seritArka = new LinearGradientBrush(
+                new Rectangle(58, 16, w - 116, 74),
+                Color.FromArgb(22, 42, 68),
+                Color.FromArgb(14, 28, 48),
+                90f))
+            using (Pen seritKenar = new Pen(Color.FromArgb(234, 190, 102), 2.4f))
+            {
+                g.FillPath(seritArka, serit);
+                g.DrawPath(seritKenar, serit);
+            }
+
+            // Minik altın yaprak/defne detayları
+            using (SolidBrush yaprak = new SolidBrush(Color.FromArgb(74, 222, 128)))
+            {
+                g.FillEllipse(yaprak, 66, 36, 12, 22);
+                g.FillEllipse(yaprak, w - 78, 36, 12, 22);
+            }
+
+            using (Font baslikFont = new Font("Segoe UI Black", 22F, FontStyle.Bold))
+            using (Font altFont = new Font("Segoe UI", 9.5F, FontStyle.Bold))
+            using (LinearGradientBrush altinYazi = new LinearGradientBrush(
+                new Rectangle(0, 22, w, 40),
+                Color.FromArgb(255, 248, 214),
+                Color.FromArgb(245, 185, 76),
+                90f))
+            using (SolidBrush altYazi = new SolidBrush(Color.FromArgb(203, 228, 244)))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center;
+                sf.LineAlignment = StringAlignment.Center;
+                g.DrawString("METROPOLY", baslikFont, altinYazi, new RectangleF(0, 20, w, 42), sf);
+                g.DrawString("— Belediye Başkanı Girişi —", altFont, altYazi, new RectangleF(0, 61, w, 20), sf);
+            }
+
+            // 5) 3 adet oyunvari koyu yuvarlatılmış giriş satırı kutusu + sol ikonlar
+            RectangleF[] satirlar =
+            {
+                new RectangleF(34, 132, 392, 38),
+                new RectangleF(34, 206, 342, 38),
+                new RectangleF(34, 296, 342, 38)
+            };
+            using (SolidBrush kutuArka = new SolidBrush(Color.FromArgb(30, 50, 68)))
+            using (Pen kutuKenar = new Pen(Color.FromArgb(100, 152, 186), 1.6f))
+            {
+                foreach (RectangleF r in satirlar)
+                {
+                    using (GraphicsPath kp = YuvarlatilmisDikdortgen(r, 9f))
+                    {
+                        g.FillPath(kutuArka, kp);
+                        g.DrawPath(kutuKenar, kp);
+                    }
+                }
+            }
+
+            // Sol ikon 1: Altın rozet (Başkan Kullanıcı Adı)
+            using (SolidBrush rozet = new SolidBrush(Color.FromArgb(245, 185, 76)))
+            using (SolidBrush rozetIc = new SolidBrush(Color.FromArgb(30, 50, 68)))
+            {
+                g.FillEllipse(rozet, 44, 141, 18, 18);
+                g.FillEllipse(rozetIc, 49, 146, 8, 8);
+                g.FillRectangle(rozet, 48, 157, 4, 7);
+                g.FillRectangle(rozet, 54, 157, 4, 7);
+            }
+
+            // Sol ikon 2: Kilit (Yönetim Şifresi)
+            using (SolidBrush kilitGovde = new SolidBrush(Color.FromArgb(148, 184, 208)))
+            using (Pen kilitKemeri = new Pen(Color.FromArgb(148, 184, 208), 2.2f))
+            {
+                g.DrawArc(kilitKemeri, 47, 214, 12, 12, 180, 180);
+                g.FillRectangle(kilitGovde, 44, 221, 18, 14);
+            }
+
+            // Sol ikon 3: Şehir binaları (Kurulacak Şehir Adı)
+            using (SolidBrush b1 = new SolidBrush(Color.FromArgb(148, 184, 208)))
+            using (SolidBrush b2 = new SolidBrush(Color.FromArgb(196, 220, 236)))
+            {
+                g.FillRectangle(b1, 44, 311, 8, 15);
+                g.FillRectangle(b2, 53, 305, 9, 21);
             }
         }
 
