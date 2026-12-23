@@ -586,6 +586,7 @@ namespace EcoGuard.Rendering
             if (y is SaglikVeEgitimMerkezi) return 26f + y.Seviye * 10f;
             if (y is SanayiTesisi) return 24f + y.Seviye * 8f;
             if (y is GeriDonusumMerkezi) return 20f + y.Seviye * 7f;
+            if (y is SuPompasi) return 24f + y.Seviye * 5f;
             if (y is MustakilEv) return BlenderBinaModeli.TahminiYukseklikPx(BlenderBinaModeli.KATEGORI_EV, y.Seviye);
             return 8f;
         }
@@ -866,7 +867,7 @@ namespace EcoGuard.Rendering
                 {
                     int bR = 1;
                     int bC = 1;
-                    bool yolVeyaSil = (aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT" || aktifInsaTuru == "SIL");
+                    bool yolVeyaSil = (aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT" || aktifInsaTuru == "SIL" || aktifInsaTuru == "BORU");
                     if (!yolVeyaSil)
                     {
                         Yapi.TurBoyutuGetir(aktifInsaTuru, out bR, out bC);
@@ -885,6 +886,13 @@ namespace EcoGuard.Rendering
                             bC = sBina.BoyutSutun;
                         }
                     }
+                    else if (aktifInsaTuru == "BORU")
+                    {
+                        uygun = true;
+                        fareSutun = Math.Max(0, fareSutun - 1);
+                        bR = 1;
+                        bC = Math.Min(3, n - fareSutun);
+                    }
                     else if (aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT")
                     {
                         uygun = (motor.HaritaHucresiGetir(fareSatir, fareSutun) == null);
@@ -896,10 +904,14 @@ namespace EcoGuard.Rendering
 
                     Color dolguRenk = (aktifInsaTuru == "SIL")
                         ? (uygun ? Color.FromArgb(115, 239, 68, 68) : Color.FromArgb(45, 148, 163, 184))
-                        : (uygun ? Color.FromArgb(95, 34, 197, 94) : Color.FromArgb(115, 239, 68, 68));
+                        : (aktifInsaTuru == "BORU"
+                            ? Color.FromArgb(95, 14, 165, 233)
+                            : (uygun ? Color.FromArgb(95, 34, 197, 94) : Color.FromArgb(115, 239, 68, 68)));
                     Color kenarRenk = (aktifInsaTuru == "SIL")
                         ? (uygun ? Color.FromArgb(248, 113, 113) : Color.FromArgb(148, 163, 184))
-                        : (uygun ? Color.FromArgb(74, 222, 128) : Color.FromArgb(248, 113, 113));
+                        : (aktifInsaTuru == "BORU"
+                            ? Color.FromArgb(56, 189, 248)
+                            : (uygun ? Color.FromArgb(74, 222, 128) : Color.FromArgb(248, 113, 113)));
 
                     // Çoklu-kare içindeki her alt kareyi boya (uygun/dolu durumuna göre!)
                     for (int dr = 0; dr < bR; dr++)
@@ -915,7 +927,7 @@ namespace EcoGuard.Rendering
                                 IzometrikNokta(rr + 1f, cc + 1f, 0.3f, kokX, kokY),
                                 IzometrikNokta(rr + 1f, cc, 0.3f, kokX, kokY)
                             };
-                            bool hucreDolu = (aktifInsaTuru != "SIL") && (rr < 0 || rr >= n || cc < 0 || cc >= n || motor.HaritaHucresiGetir(rr, cc) != null || (!yolVeyaSil && motor.YolVarMi(rr, cc)));
+                            bool hucreDolu = (aktifInsaTuru != "SIL" && aktifInsaTuru != "BORU") && (rr < 0 || rr >= n || cc < 0 || cc >= n || motor.HaritaHucresiGetir(rr, cc) != null || (!yolVeyaSil && motor.YolVarMi(rr, cc)));
                             using (Brush fb = new SolidBrush(hucreDolu ? Color.FromArgb(145, 239, 68, 68) : dolguRenk))
                             using (Pen icP = new Pen(Color.FromArgb(130, 255, 255, 255), 1f))
                             {
@@ -1066,6 +1078,12 @@ namespace EcoGuard.Rendering
 
             // 4) Dinamik seçim, yetki/etki alanı ve fare hover çoklu-kare önizlemesi
             SecimVeHoverVurgulariniCiz(g, motor, n, kokX, kokY, seciliSatir, seciliSutun, fareSatir, fareSutun, insaModuAktif, aktifInsaTuru);
+
+            // 4b) Yer altı su boru hattı silüeti — YALNIZCA boru veya su pompası inşa modu aktifken görünür!
+            if (insaModuAktif && (aktifInsaTuru == "BORU" || aktifInsaTuru == "SU_POMPASI"))
+            {
+                BoruHattiSiluetCiz(g, motor, n, kokX, kokY, w, h);
+            }
 
             // 5) Yelkenli tekne salınımı (yalnızca deniz olan kenarlarda!)
             YelkenliTekneleriCiz(g, motor, n, kokX, kokY);
@@ -1794,8 +1812,8 @@ namespace EcoGuard.Rendering
                 else
                 {
                     bool dikeyDuz = (item.DirR == 1);
-                    float fenerR = dikeyDuz ? item.AracR : (item.Satir + 0.36f);
-                    float fenerC = dikeyDuz ? (item.Sutun + 0.36f) : item.AracC;
+                    float fenerR = dikeyDuz ? item.AracR : (item.Satir + 0.26f);
+                    float fenerC = dikeyDuz ? (item.Sutun + 0.26f) : item.AracC;
                     TekSokakLambasiCiz(g, motor.MevcutGunZamani, item.AracR, item.AracC, fenerR, fenerC, kokX, kokY);
                 }
             }
@@ -2267,6 +2285,10 @@ namespace EcoGuard.Rendering
                 {
                     GorselAtikDeposuCiz(g, y, gr, gc, kokX, kokY);
                 }
+                else if (y is SuPompasi)
+                {
+                    GorselSuPompasiCiz(g, y, gr, gc, kokX, kokY);
+                }
                 else if (y is SanayiTesisi)
                 {
                     GorselFabrikaCiz(g, y, gr, gc, kokX, kokY);
@@ -2295,6 +2317,35 @@ namespace EcoGuard.Rendering
                     RectangleF uKutu = new RectangleF(uNokta.X - boy.Width / 2 - 4, uNokta.Y - boy.Height, boy.Width + 8, boy.Height + 2);
                     g.FillRectangle(uArka, uKutu);
                     g.DrawString(uMetin, uf, Brushes.White, uKutu.X + 4, uKutu.Y + 1);
+                }
+            }
+
+            // Suya bağlı olmayan bina için küçük kırmızı üstü çizili su damlası uyarı ikonu
+            if (!y.InsaatHalindeMi && !y.SuyaBagliMi && !(y is SuPompasi) && !(y is SehirParki) && Zoom >= 0.45f)
+            {
+                float ikonZ = BinaEfektifYuksekligi(y) + 18f;
+                PointF ik = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, ikonZ, kokX, kokY);
+                float rI = Math.Max(6.5f, 8.5f * Zoom);
+
+                using (SolidBrush arka = new SolidBrush(Color.FromArgb(220, 15, 23, 42)))
+                using (Pen cerceve = new Pen(Color.FromArgb(245, 239, 68, 68), Math.Max(1.2f, 1.8f * Zoom)))
+                using (SolidBrush damla = new SolidBrush(Color.FromArgb(245, 56, 189, 248)))
+                using (Pen cizgi = new Pen(Color.FromArgb(255, 239, 68, 68), Math.Max(1.4f, 2.0f * Zoom)))
+                {
+                    g.FillEllipse(arka, ik.X - rI, ik.Y - rI, rI * 2f, rI * 2f);
+                    g.DrawEllipse(cerceve, ik.X - rI, ik.Y - rI, rI * 2f, rI * 2f);
+
+                    // Damla şekli
+                    PointF[] damlaYol = new PointF[]
+                    {
+                        new PointF(ik.X, ik.Y - rI * 0.58f),
+                        new PointF(ik.X + rI * 0.42f, ik.Y + rI * 0.08f),
+                        new PointF(ik.X, ik.Y + rI * 0.52f),
+                        new PointF(ik.X - rI * 0.42f, ik.Y + rI * 0.08f)
+                    };
+                    g.FillPolygon(damla, damlaYol);
+                    // Üstü çizili kırmızı yasak çizgisi
+                    g.DrawLine(cizgi, ik.X - rI * 0.62f, ik.Y + rI * 0.62f, ik.X + rI * 0.62f, ik.Y - rI * 0.62f);
                 }
             }
 
@@ -2921,6 +2972,26 @@ namespace EcoGuard.Rendering
         /// Asfalt avlu, sarı/kehribar ana depo + beyaz geri dönüşüm simgesi + konik sarı baca + duman,
         /// sol önde koyu antrasit çift beşik çatılı ayırma hangarı + önünde mavi/sarı/gri konteynerler.
         /// </summary>
+        /// <summary>
+        /// 1x1 Su Kaynağı / Pompa İstasyonu — mavi su tankı, beyaz teknik bina ve turkuaz boru çıkışı.
+        /// </summary>
+        private void GorselSuPompasiCiz(Graphics g, Yapi y, int gr, int gc, float kokX, float kokY)
+        {
+            float yuk = 14f + (y.Seviye - 1) * 4f;
+            // Beton kaide
+            IzometrikKutuCiz(g, kokX, kokY, gr + 0.08f, gc + 0.08f, gr + 0.92f, gc + 0.92f, 0f, 3.0f,
+                Color.FromArgb(203, 213, 225), Color.FromArgb(148, 163, 184), Color.FromArgb(100, 116, 139));
+            // Beyaz pompa binası
+            IzometrikKutuCiz(g, kokX, kokY, gr + 0.14f, gc + 0.14f, gr + 0.56f, gc + 0.84f, 3.0f, yuk,
+                Color.FromArgb(241, 245, 249), Color.FromArgb(203, 213, 225), Color.FromArgb(148, 163, 184));
+            // Mavi su deposu tankı
+            IzometrikKutuCiz(g, kokX, kokY, gr + 0.52f, gc + 0.24f, gr + 0.86f, gc + 0.78f, 3.0f, yuk + 5f,
+                Color.FromArgb(56, 189, 248), Color.FromArgb(14, 165, 233), Color.FromArgb(3, 105, 161));
+            // Üstte parlak su kapağı
+            IzometrikKutuCiz(g, kokX, kokY, gr + 0.60f, gc + 0.34f, gr + 0.78f, gc + 0.66f, yuk + 5f, yuk + 7.5f,
+                Color.FromArgb(186, 230, 253), Color.FromArgb(125, 211, 252), Color.FromArgb(56, 189, 248));
+        }
+
         private void GorselAtikDeposuCiz(Graphics g, Yapi y, int gr, int gc, float kokX, float kokY)
         {
             float h = 19.0f + (y.Seviye - 1) * 3.5f;
@@ -4547,6 +4618,70 @@ namespace EcoGuard.Rendering
             }
         }
 
+        /// <summary>
+        /// Yalnızca Boru Hattı veya Su Pompası inşa modunda yer altındaki boru ağını
+        /// yarı saydam mavi anahat/silüet (outline) olarak çizer. Normal modda hiç çağrılmaz.
+        /// </summary>
+        private void BoruHattiSiluetCiz(Graphics g, SehirMotoru motor, int n, float kokX, float kokY, int w, int h)
+        {
+            using (SolidBrush boruZemin = new SolidBrush(Color.FromArgb(62, 14, 165, 233)))
+            using (Pen boruDis = new Pen(Color.FromArgb(165, 12, 74, 110), Math.Max(4.5f, 8.2f * Zoom)))
+            using (Pen boruIc = new Pen(Color.FromArgb(205, 56, 189, 248), Math.Max(2.2f, 4.4f * Zoom)))
+            using (Pen boruParlak = new Pen(Color.FromArgb(160, 224, 242, 254), Math.Max(0.9f, 1.4f * Zoom)))
+            using (SolidBrush eklemFirca = new SolidBrush(Color.FromArgb(215, 56, 189, 248)))
+            {
+                boruDis.StartCap = LineCap.Round; boruDis.EndCap = LineCap.Round;
+                boruIc.StartCap = LineCap.Round; boruIc.EndCap = LineCap.Round;
+                boruParlak.StartCap = LineCap.Round; boruParlak.EndCap = LineCap.Round;
+
+                for (int r = 0; r < n; r++)
+                {
+                    for (int c = 0; c < n; c++)
+                    {
+                        if (!motor.BoruVarMi(r, c)) continue;
+                        PointF merkez = IzometrikNokta(r + 0.5f, c + 0.5f, 1.2f, kokX, kokY);
+                        if (!EkranIcindeMi(merkez, w, h)) continue;
+
+                        PointF[] karo = new PointF[]
+                        {
+                            IzometrikNokta(r, c, 0.8f, kokX, kokY),
+                            IzometrikNokta(r, c + 1f, 0.8f, kokX, kokY),
+                            IzometrikNokta(r + 1f, c + 1f, 0.8f, kokX, kokY),
+                            IzometrikNokta(r + 1f, c, 0.8f, kokX, kokY)
+                        };
+                        g.FillPolygon(boruZemin, karo);
+
+                        bool bagli = false;
+                        int[] drs = { -1, 1, 0, 0 };
+                        int[] dcs = { 0, 0, -1, 1 };
+                        for (int d = 0; d < 4; d++)
+                        {
+                            int nr = r + drs[d];
+                            int nc = c + dcs[d];
+                            if (motor.BoruVarMi(nr, nc))
+                            {
+                                PointF orta = IzometrikNokta(r + 0.5f + drs[d] * 0.5f, c + 0.5f + dcs[d] * 0.5f, 1.2f, kokX, kokY);
+                                g.DrawLine(boruDis, merkez, orta);
+                                g.DrawLine(boruIc, merkez, orta);
+                                g.DrawLine(boruParlak, merkez, orta);
+                                bagli = true;
+                            }
+                        }
+
+                        float er = Math.Max(3.2f, 5.2f * Zoom);
+                        g.FillEllipse(eklemFirca, merkez.X - er, merkez.Y - er * 0.6f, er * 2f, er * 1.2f);
+                        if (!bagli)
+                        {
+                            using (Pen halka = new Pen(Color.FromArgb(200, 224, 242, 254), Math.Max(1f, 1.4f * Zoom)))
+                            {
+                                g.DrawEllipse(halka, merkez.X - er, merkez.Y - er * 0.6f, er * 2f, er * 1.2f);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         private void TekSokakLambasiCiz(Graphics g, GunZamani gunZamani,
             float tabanR, float tabanC, float fenerR, float fenerC, float kokX, float kokY)
         {
@@ -4554,12 +4689,13 @@ namespace EcoGuard.Rendering
             bool gece = (gunZamani == GunZamani.Gece);
             int koniUstAlfa = gece ? 96 : 52;
             int zeminAlfa = gece ? 82 : 40;
-            float s = Zoom;
+            // Zarif şehir ölçeği (eski boyutun ~%60'ı)
+            float s = Zoom * 0.60f;
 
             PointF taban = IzometrikNokta(tabanR, tabanC, 0.5f, kokX, kokY);
-            float direkYuk = 19f * s;
+            float direkYuk = 18f * s;
             PointF direkUst = new PointF(taban.X, taban.Y - direkYuk);
-            PointF fenerAski = IzometrikNokta(fenerR, fenerC, 19.5f, kokX, kokY);
+            PointF fenerAski = IzometrikNokta(fenerR, fenerC, 11.2f, kokX, kokY);
             PointF kolDirsek = new PointF(
                 taban.X + (fenerAski.X - taban.X) * 0.32f,
                 Math.Min(direkUst.Y, fenerAski.Y) - 3.2f * s);
@@ -4748,17 +4884,6 @@ namespace EcoGuard.Rendering
                 g.FillRectangle(sifirlaArka, RectKameraSifirla);
                 g.DrawRectangle(sifirlaKenar, RectKameraSifirla);
                 g.DrawString(string.Format("Merkeze Dön (%{0:F0})", Zoom * 100f), f, Brushes.White, RectKameraSifirla, sf);
-            }
-
-            using (Brush ipucuArka = new SolidBrush(Color.FromArgb(175, 15, 23, 42)))
-            using (Font fIpucu = new Font("Segoe UI", 8F, FontStyle.Bold))
-            {
-                string ipucuMetin = string.Format("Bölge: {0} | Sol Tık: Gezin | Orta Tuş: Döndür ({1}°) | Yol+Sağ Tık: Düz Yol | Polis: {2} sn",
-                    motor.HaritaTipiAdi, KameraAcisiDerece, motor.SonrakiPolisDevriyeKalanSaniye);
-                int kutuW = Math.Min(w - 28, (int)Math.Ceiling(g.MeasureString(ipucuMetin, fIpucu).Width) + 20);
-                Rectangle ipucuKutu = new Rectangle(14, 12, kutuW, 26);
-                g.FillRectangle(ipucuArka, ipucuKutu);
-                g.DrawString(ipucuMetin, fIpucu, Brushes.White, 22, 17);
             }
         }
     }

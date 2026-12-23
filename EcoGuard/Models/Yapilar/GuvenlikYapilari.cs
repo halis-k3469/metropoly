@@ -49,7 +49,7 @@ namespace EcoGuard.Models.Yapilar
         public override double KarbonEtkisiHesapla(HavaDurumu hava) { return 3.0 * Seviye * VerimCarpani(); }
         public override double GelirHesapla() { return 0; }
         public override int NufusKapasitesiHesapla() { return 0; }
-        public override double MutlulukEtkisiHesapla() { return DevreDisiMi ? -4.0 : 5.0 * Seviye; }
+        public override double MutlulukEtkisiHesapla() { return (DevreDisiMi ? -4.0 : 5.0 * Seviye) + SuMutlulukCezasi(); }
 
         public string DevriyeCikar()
         {
@@ -100,7 +100,7 @@ namespace EcoGuard.Models.Yapilar
         public override double KarbonEtkisiHesapla(HavaDurumu hava) { return 2.5 * Seviye * VerimCarpani(); }
         public override double GelirHesapla() { return 0; }
         public override int NufusKapasitesiHesapla() { return 0; }
-        public override double MutlulukEtkisiHesapla() { return DevreDisiMi ? -4.0 : 5.5 * Seviye; }
+        public override double MutlulukEtkisiHesapla() { return (DevreDisiMi ? -4.0 : 5.5 * Seviye) + SuMutlulukCezasi(); }
 
         public string BasincPompalariniHazirla()
         {
@@ -152,7 +152,7 @@ namespace EcoGuard.Models.Yapilar
         public override double KarbonEtkisiHesapla(HavaDurumu hava) { return 8.0 * Seviye * VerimCarpani(); }
         public override double GelirHesapla() { return 0; }
         public override int NufusKapasitesiHesapla() { return 0; }
-        public override double MutlulukEtkisiHesapla() { return DevreDisiMi ? -5.0 : 4.0 * Seviye; }
+        public override double MutlulukEtkisiHesapla() { return (DevreDisiMi ? -5.0 : 4.0 * Seviye) + SuMutlulukCezasi(); }
 
         public string YuksekAlarmVer()
         {

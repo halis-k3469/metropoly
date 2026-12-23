@@ -554,6 +554,8 @@ namespace EcoGuard.Forms
                     ? string.Format("Sv.{0}->Sv.{1} ({2:F0})", motor.SebekeSeviyesi, motor.SebekeSeviyesi + 1, motor.SebekeYukseltmeMaliyetiHesapla())
                     : "Maks. Sv.6";
                 x = AltMenuKartiEkle("SEBEKE_YUKSELT", "Şebeke Güçlendir", sebMaliyet, Color.FromArgb(14, 165, 233), x, true);
+                x = AltMenuKartiEkle("BORU", "Boru Hattı Döşe", "25 EcoTL / kare", Color.FromArgb(56, 189, 248), x, false);
+                x = AltMenuKartiEkle("SU_POMPASI", "Su Pompası (1×1)", "600 EcoTL", Color.FromArgb(2, 132, 199), x, false);
                 x = AltMenuKartiEkle("DONUSUM", "Geri Dönüşüm (2×2)", "800 EcoTL", Color.FromArgb(34, 197, 94), x, false);
             }
             else if (kategoriId == "KAT_GUVENLIK")
@@ -642,6 +644,7 @@ namespace EcoGuard.Forms
                 case "OKUL": return "Okul & Sağlık (1100 EcoTL)";
                 case "PARK": return "Sosyal Yaşam Parkı (400 EcoTL)";
                 case "DONUSUM": return "Geri Dönüşüm (850 EcoTL)";
+                case "SU_POMPASI": return "Su Pompa İstasyonu (600 EcoTL)";
                 case "FABRIKA": return "Sanayi Tesisi (1200 EcoTL)";
                 case "POLIS": return "Polis Merkezi (1000 EcoTL)";
                 case "ITFAIYE": return "İtfaiye Merkezi (900 EcoTL)";
@@ -674,6 +677,10 @@ namespace EcoGuard.Forms
             else if (kod == "YOL_TEK")
             {
                 ModBannerGuncelle("Tek Şeritli Yol: Sağ tık basılı tutup düz hat boyunca sürükleyin · Çıkış: ESC");
+            }
+            else if (kod == "BORU")
+            {
+                ModBannerGuncelle("Boru Hattı Modu (3 kare genişlik): Sol tık veya sağ tıkla düz hat sürükleyin · Gizlemek için ESC");
             }
             else if (kod != null && kod.StartsWith("YOL_YON_"))
             {
@@ -1601,7 +1608,7 @@ namespace EcoGuard.Forms
 
         private bool YolAraciSeciliMi()
         {
-            return aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT";
+            return aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT" || aktifInsaTuru == "BORU";
         }
 
         private bool AktifYolTipiCiftMi()
@@ -1613,6 +1620,21 @@ namespace EcoGuard.Forms
         {
             double maliyet;
             bool butceYetersiz;
+            if (aktifInsaTuru == "BORU")
+            {
+                if (motor.BoruBirimDoseSessiz(r, c, out maliyet, out butceYetersiz))
+                {
+                    suruklemeYolAdedi++;
+                    suruklemeToplamMaliyet += maliyet;
+                }
+                else if (butceYetersiz)
+                {
+                    lblHaritaModBilgi.Text = "Bütçe sınırına ulaşıldı! Boru hattı döşeme durakladı.";
+                    ModBannerGuncelle("Bütçe sınırına ulaşıldı! Boru hattı döşeme durakladı.");
+                }
+                return;
+            }
+
             if (motor.YolBirimDoseSessiz(r, c, ciftMi, out maliyet, out butceYetersiz))
             {
                 suruklemeYolAdedi++;
@@ -1629,6 +1651,27 @@ namespace EcoGuard.Forms
         /// Cities: Skylines tarzı eksen kilitli (tek hat) düz yol çekme:
         /// Sadece (r0,c0) ile (r1,c1) arasındaki düz satır veya sütun karelerini döşer.
         /// </summary>
+        private void BoruUcKareUygula(int r, int c, int eksen)
+        {
+            // Eksen 1: yatay sürükleme (satır sabit) -> r-1, r, r+1 (sol/orta/sağ 3 kare)
+            // Eksen 2: dikey sürükleme (sütun sabit) -> c-1, c, c+1 (sol/orta/sağ 3 kare)
+            // Eksen 0: tek tık -> c-1, c, c+1
+            if (eksen == 1)
+            {
+                for (int dr = -1; dr <= 1; dr++)
+                {
+                    BirimYolUygula(r + dr, c, false);
+                }
+            }
+            else
+            {
+                for (int dc = -1; dc <= 1; dc++)
+                {
+                    BirimYolUygula(r, c + dc, false);
+                }
+            }
+        }
+
         private void DuzHatYolDose(int r0, int c0, int r1, int c1, bool ciftMi)
         {
             int curR = r0;
@@ -1643,7 +1686,15 @@ namespace EcoGuard.Forms
                 if (curR != r1) curR += dr;
                 else if (curC != c1) curC += dc;
 
-                BirimYolUygula(curR, curC, ciftMi);
+                if (aktifInsaTuru == "BORU")
+                {
+                    int eksen = (yolKilitEkseni != 0) ? yolKilitEkseni : (dc != 0 ? 1 : 2);
+                    BoruUcKareUygula(curR, curC, eksen);
+                }
+                else
+                {
+                    BirimYolUygula(curR, curC, ciftMi);
+                }
             }
         }
 
@@ -1674,18 +1725,30 @@ namespace EcoGuard.Forms
                             sonYolSutun = zc;
                         }
 
-                        if (!suruklemeBaslangicDosendi)
-                        {
-                            BirimYolUygula(yolBaslangicSatir, yolBaslangicSutun, ciftMi);
-                            suruklemeBaslangicDosendi = true;
-                        }
-
                         // İlk komşu kareye çekildiği an yönü (satır veya sütun) kilitle!
                         if (yolKilitEkseni == 0 && (zr != yolBaslangicSatir || zc != yolBaslangicSutun))
                         {
                             int farkR = Math.Abs(zr - yolBaslangicSatir);
                             int farkC = Math.Abs(zc - yolBaslangicSutun);
                             yolKilitEkseni = (farkC >= farkR) ? 1 : 2;
+                        }
+
+                        if (!suruklemeBaslangicDosendi)
+                        {
+                            if (aktifInsaTuru == "BORU")
+                            {
+                                // İlk komşu kareye geçildiyse başlangıcı da aynı eksende 3 kare döşe
+                                if (yolKilitEkseni != 0)
+                                {
+                                    BoruUcKareUygula(yolBaslangicSatir, yolBaslangicSutun, yolKilitEkseni);
+                                    suruklemeBaslangicDosendi = true;
+                                }
+                            }
+                            else
+                            {
+                                BirimYolUygula(yolBaslangicSatir, yolBaslangicSutun, ciftMi);
+                                suruklemeBaslangicDosendi = true;
+                            }
                         }
 
                         int hedefR = zr;
@@ -1793,9 +1856,17 @@ namespace EcoGuard.Forms
                 {
                     if (suruklemeYolAdedi > 0)
                     {
-                        string tipAdi = AktifYolTipiCiftMi() ? "Çift Şeritli Bulvar" : "Tek Şeritli Yol";
-                        motor.GunlugeYaz(string.Format("[ŞERİT YOL] {0} kare {1} düz hat boyunca döşendi (-{2:N0} EcoTL).",
-                            suruklemeYolAdedi, tipAdi, suruklemeToplamMaliyet));
+                        if (aktifInsaTuru == "BORU")
+                        {
+                            motor.GunlugeYaz(string.Format("[BORU HATTI] {0} kare yer altı su borusu (3 kare genişlik) döşendi (-{1:N0} EcoTL).",
+                                suruklemeYolAdedi, suruklemeToplamMaliyet));
+                        }
+                        else
+                        {
+                            string tipAdi = AktifYolTipiCiftMi() ? "Çift Şeritli Bulvar" : "Tek Şeritli Yol";
+                            motor.GunlugeYaz(string.Format("[ŞERİT YOL] {0} kare {1} düz hat boyunca döşendi (-{2:N0} EcoTL).",
+                                suruklemeYolAdedi, tipAdi, suruklemeToplamMaliyet));
+                        }
                         motor.MetrikleriGuncelle(false);
                     }
                     ArayuzuGuncelle();
@@ -1875,6 +1946,32 @@ namespace EcoGuard.Forms
 
             if (!string.IsNullOrEmpty(aktifInsaTuru))
             {
+                if (aktifInsaTuru == "BORU")
+                {
+                    bool butceUyarisi = false;
+                    string sonMesaj = "";
+                    for (int dc = -1; dc <= 1; dc++)
+                    {
+                        int cc = c + dc;
+                        if (cc < 0 || cc >= Sabitler.HARITA_SUTUN) continue;
+                        string boruMesaj = motor.BoruInsaEt(r, cc);
+                        sonMesaj = boruMesaj;
+                        if (boruMesaj.Contains("gereklidir"))
+                        {
+                            butceUyarisi = true;
+                            break;
+                        }
+                    }
+                    seciliSatir = r;
+                    seciliSutun = c;
+                    if (butceUyarisi)
+                    {
+                        OyunMesaj.Uyari(this, sonMesaj, "Boru Hattı");
+                    }
+                    ArayuzuGuncelle();
+                    return;
+                }
+
                 if (aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT")
                 {
                     bool ciftMi = (aktifInsaTuru == "YOL_CIFT");
@@ -1903,12 +2000,19 @@ namespace EcoGuard.Forms
                     return;
                 }
 
-                Yapi yeni = YeniYapiUret(aktifInsaTuru, r, c);
+                string insaEdilenTur = aktifInsaTuru;
+                Yapi yeni = YeniYapiUret(insaEdilenTur, r, c);
                 string mesaj = motor.YapiInsaEt(yeni);
                 if (motor.HaritaHucresiGetir(r, c) != null)
                 {
                     seciliSatir = r;
                     seciliSutun = c;
+                    // Su pompası yerleştirildiğinde inşa modunu kapat -> yer altı boruları otomatik gizlensin
+                    if (insaEdilenTur == "SU_POMPASI")
+                    {
+                        aktifInsaTuru = null;
+                        ModBannerGuncelle(null);
+                    }
                 }
                 else
                 {
@@ -1971,6 +2075,7 @@ namespace EcoGuard.Forms
                 case "OKUL": return new SaglikVeEgitimMerkezi(r, c);
                 case "PARK": return new SehirParki(r, c);
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
+                case "SU_POMPASI": return new SuPompasi(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
                 case "ITFAIYE": return new ItfaiyeMerkezi(r, c);

@@ -51,7 +51,7 @@ namespace EcoGuard.Models.Yapilar
 
         public override double MutlulukEtkisiHesapla()
         {
-            return DevreDisiMi ? -4.0 : (3.5 + (akilliSayacAktif ? 2.0 : 0.0));
+            return (DevreDisiMi ? -4.0 : (3.5 + (akilliSayacAktif ? 2.0 : 0.0))) + SuMutlulukCezasi();
         }
 
         public string AkilliSayacAktifEt()
@@ -112,7 +112,7 @@ namespace EcoGuard.Models.Yapilar
 
         public override double MutlulukEtkisiHesapla()
         {
-            return DevreDisiMi ? -6.0 : (4.0 + (catiIzolasyonuVar ? 2.5 : 0.0));
+            return (DevreDisiMi ? -6.0 : (4.0 + (catiIzolasyonuVar ? 2.5 : 0.0))) + SuMutlulukCezasi();
         }
 
         public string CatiIzolasyonuYap()
@@ -173,7 +173,7 @@ namespace EcoGuard.Models.Yapilar
 
         public override double MutlulukEtkisiHesapla()
         {
-            return DevreDisiMi ? -9.0 : (6.5 + (akilliCepheAktif ? 3.0 : 0.0));
+            return (DevreDisiMi ? -9.0 : (6.5 + (akilliCepheAktif ? 3.0 : 0.0))) + SuMutlulukCezasi();
         }
 
         public override string OzelEylemCalistir()
@@ -198,7 +198,7 @@ namespace EcoGuard.Models.Yapilar
         public override double KarbonEtkisiHesapla(HavaDurumu hava) { return -3.0 * Seviye * VerimCarpani(); }
         public override double GelirHesapla() { return 60.0 * Seviye * VerimCarpani(); }
         public override int NufusKapasitesiHesapla() { return 0; }
-        public override double MutlulukEtkisiHesapla() { return DevreDisiMi ? -6.0 : 8.5 * Seviye; }
+        public override double MutlulukEtkisiHesapla() { return (DevreDisiMi ? -6.0 : 8.5 * Seviye) + SuMutlulukCezasi(); }
 
         public string CevreSemineriDuzenle()
         {
@@ -259,7 +259,7 @@ namespace EcoGuard.Models.Yapilar
         public override double KarbonEtkisiHesapla(HavaDurumu hava) { return -12.0 * Seviye * VerimCarpani(); }
         public override double GelirHesapla() { return 120.0 * Seviye * VerimCarpani(); }
         public override int NufusKapasitesiHesapla() { return 0; }
-        public override double MutlulukEtkisiHesapla() { return 4.5; }
+        public override double MutlulukEtkisiHesapla() { return 4.5 + SuMutlulukCezasi(); }
 
         public string AtikAyristirmaSeferi()
         {
@@ -293,7 +293,7 @@ namespace EcoGuard.Models.Yapilar
         }
         public override double GelirHesapla() { return 360.0 * Seviye * VerimCarpani(); }
         public override int NufusKapasitesiHesapla() { return 0; }
-        public override double MutlulukEtkisiHesapla() { return bacaFiltresiVar ? -2.5 : -7.0; }
+        public override double MutlulukEtkisiHesapla() { return (bacaFiltresiVar ? -2.5 : -7.0) + SuMutlulukCezasi(); }
 
         public string BacaFiltresiTak()
         {
@@ -302,5 +302,32 @@ namespace EcoGuard.Models.Yapilar
         }
 
         public override string OzelEylemCalistir() { return BacaFiltresiTak(); }
+    }
+
+    /// <summary>
+    /// Yer altı su boru hattına basınçlı su sağlayan Su Kaynağı / Pompa İstasyonu (1x1).
+    /// Boru ağı üzerinden bağlı olduğu tüm binaları suya bağlar.
+    /// </summary>
+    public class SuPompasi : Yapi
+    {
+        public SuPompasi(int satir, int sutun)
+            : base("Su Pompa İstasyonu", "SU POMPASI", BinaKategorisi.Hizmet, satir, sutun,
+                  600, 35, 1, Color.FromArgb(14, 165, 233))
+        {
+            BoyutSatir = 1;
+            BoyutSutun = 1;
+            SuyaBagliMi = true;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -8.0 * Seviye * VerimCarpani(); }
+        public override double SuDengesiHesapla(HavaDurumu hava) { return 45.0 * Seviye * VerimCarpani(); }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava) { return 1.0 * Seviye * VerimCarpani(); }
+        public override double GelirHesapla() { return 40.0 * Seviye * VerimCarpani(); }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return DevreDisiMi ? 0.0 : 1.5; }
+        public override string OzelEylemCalistir()
+        {
+            return string.Format("{0}: Pompa basıncı artırıldı; bağlı boru hattı aktif.", Kod);
+        }
     }
 }

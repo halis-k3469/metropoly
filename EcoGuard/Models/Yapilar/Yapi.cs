@@ -72,6 +72,7 @@ namespace EcoGuard.Models.Yapilar
                 case "OKUL": boyutSatir = 3; boyutSutun = 2; break;
                 case "FABRIKA": boyutSatir = 3; boyutSutun = 3; break;
                 case "ASKERI": boyutSatir = 3; boyutSutun = 3; break;
+                case "SU_POMPASI": boyutSatir = 1; boyutSutun = 1; break;
                 default: boyutSatir = 1; boyutSutun = 1; break;
             }
         }
@@ -85,6 +86,19 @@ namespace EcoGuard.Models.Yapilar
         public double InsaatYuzdesi { get { return insaatYuzdesi; } }
         public bool YanginVarMi { get { return yanginVar; } }
         public double YanginSiddeti { get { return yanginSiddeti; } }
+
+        // Yer altı su boru ağı üzerinden pompa istasyonuna bağlı olup olmadığı (sadece ağ değişiminde güncellenir)
+        public bool SuyaBagliMi { get; set; }
+
+        /// <summary>
+        /// Suya bağlı olmayan binalar için önerilen dengeli mutluluk cezası (-4.0).
+        /// Su kaynağı ve parklar bu cezadan muaftır.
+        /// </summary>
+        protected double SuMutlulukCezasi()
+        {
+            if (DevreDisiMi || SuyaBagliMi || this is SuPompasi || this is SehirParki) return 0.0;
+            return -4.0;
+        }
 
         public bool DevreDisiMi
         {

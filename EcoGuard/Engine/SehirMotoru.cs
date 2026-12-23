@@ -42,6 +42,7 @@ namespace EcoGuard.Engine
         private Yapi[,] harita;
         private AraziTipi[,] araziHaritasi;
         private YolYonu[,] yolYonuHaritasi;
+        private bool[,] boruHaritasi;
         private int[,] yikintiSayac;
         private HazineHesabi hazine;
         private BelediyeBaskani baskan;
@@ -161,6 +162,7 @@ namespace EcoGuard.Engine
             this.harita = new Yapi[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.araziHaritasi = new AraziTipi[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.yolYonuHaritasi = new YolYonu[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
+            this.boruHaritasi = new bool[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.yikintiSayac = new int[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.rnd = new Random();
             this.Zorluk = zorluk;
@@ -817,6 +819,146 @@ namespace EcoGuard.Engine
         // HARİTA, YOL, İNŞAAT VE TUR METOTLARI
         // =========================================================================
 
+        public bool BoruVarMi(int satir, int sutun)
+        {
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return false;
+            return boruHaritasi[satir, sutun];
+        }
+
+        public const double BORU_MALIYETI = 25.0;
+
+        /// <summary>
+        /// Belirtilen parsele yer altı su borusu döşer (normal modda görünmez, boru inşa modunda silüet olarak görünür).
+        /// </summary>
+        public string BoruInsaEt(int satir, int sutun)
+        {
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return "Geçersiz parsel.";
+            if (boruHaritasi[satir, sutun])
+                return "Bu parselde zaten boru hattı var.";
+            if (!hazine.ParaCek(BORU_MALIYETI))
+                return string.Format("Boru döşemek için en az {0:F0} EcoTL gereklidir!", BORU_MALIYETI);
+
+            boruHaritasi[satir, sutun] = true;
+            SuBaglantilariniHesapla();
+            return string.Format("[{0},{1}] parseline su borusu döşendi (-{2:F0} EcoTL).", satir + 1, sutun + 1, BORU_MALIYETI);
+        }
+
+        public bool BoruBirimDoseSessiz(int satir, int sutun, out double odenenMaliyet, out bool butceYetersiz)
+        {
+            odenenMaliyet = 0;
+            butceYetersiz = false;
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return false;
+            if (boruHaritasi[satir, sutun]) return false;
+
+            if (!hazine.ParaCek(BORU_MALIYETI))
+            {
+                butceYetersiz = true;
+                return false;
+            }
+
+            boruHaritasi[satir, sutun] = true;
+            odenenMaliyet = BORU_MALIYETI;
+            SuBaglantilariniHesapla();
+            return true;
+        }
+
+        public string BoruKaldir(int satir, int sutun)
+        {
+            if (!BoruVarMi(satir, sutun)) return "Bu parselde boru hattı yok.";
+            boruHaritasi[satir, sutun] = false;
+            hazine.ParaYatir(BORU_MALIYETI);
+            SuBaglantilariniHesapla();
+            return string.Format("[{0},{1}] su borusu kaldırıldı (+{2:F0} EcoTL).", satir + 1, sutun + 1, BORU_MALIYETI);
+        }
+
+        /// <summary>
+        /// Su Pompa İstasyonlarından başlayıp boru ağı üzerinden BFS flood-fill çalıştırarak
+        /// her binanın SuyaBagliMi durumunu günceller. Yalnızca boru/bina değişiminde çağrılır.
+        /// </summary>
+        public void SuBaglantilariniHesapla()
+        {
+            int n = Sabitler.HARITA_SATIR;
+            bool[,] suluHucre = new bool[n, n];
+            Queue<Point> kuyruk = new Queue<Point>();
+            int[] drs = { -1, 1, 0, 0 };
+            int[] dcs = { 0, 0, -1, 1 };
+
+            List<Yapi> tumYapilar = TumYapilariGetir();
+            foreach (Yapi y in tumYapilar)
+            {
+                if (y is SuPompasi && !y.InsaatHalindeMi && y.Dayaniklilik > 0)
+                {
+                    y.SuyaBagliMi = true;
+                    for (int r = y.Satir; r < y.Satir + y.BoyutSatir; r++)
+                    {
+                        for (int c = y.Sutun; c < y.Sutun + y.BoyutSutun; c++)
+                        {
+                            if (r < 0 || r >= n || c < 0 || c >= n) continue;
+                            if (!suluHucre[r, c])
+                            {
+                                suluHucre[r, c] = true;
+                                kuyruk.Enqueue(new Point(r, c));
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    y.SuyaBagliMi = (y is SehirParki);
+                }
+            }
+
+            // BFS flood-fill yalnızca döşeli boru hücreleri üzerinden yayılır
+            while (kuyruk.Count > 0)
+            {
+                Point p = kuyruk.Dequeue();
+                for (int d = 0; d < 4; d++)
+                {
+                    int nr = p.X + drs[d];
+                    int nc = p.Y + dcs[d];
+                    if (nr < 0 || nr >= n || nc < 0 || nc >= n) continue;
+                    if (suluHucre[nr, nc]) continue;
+                    if (boruHaritasi[nr, nc])
+                    {
+                        suluHucre[nr, nc] = true;
+                        kuyruk.Enqueue(new Point(nr, nc));
+                    }
+                }
+            }
+
+            // Bir binanın kendi hücresi veya 4-komşusu sulu ağdaysa suya bağlı sayılır
+            foreach (Yapi y in tumYapilar)
+            {
+                if (y is SuPompasi || y is SehirParki) continue;
+                bool bagli = false;
+                for (int r = y.Satir; r < y.Satir + y.BoyutSatir && !bagli; r++)
+                {
+                    for (int c = y.Sutun; c < y.Sutun + y.BoyutSutun && !bagli; c++)
+                    {
+                        if (r >= 0 && r < n && c >= 0 && c < n && suluHucre[r, c])
+                        {
+                            bagli = true;
+                            break;
+                        }
+                        for (int d = 0; d < 4; d++)
+                        {
+                            int nr = r + drs[d];
+                            int nc = c + dcs[d];
+                            if (nr >= 0 && nr < n && nc >= 0 && nc < n && suluHucre[nr, nc])
+                            {
+                                bagli = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                y.SuyaBagliMi = bagli;
+            }
+        }
+
         public AraziTipi AraziTipiGetir(int satir, int sutun)
         {
             if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
@@ -1277,6 +1419,7 @@ namespace EcoGuard.Engine
 
             if (tamamlananOldu)
             {
+                SuBaglantilariniHesapla();
                 MetrikleriGuncelle(false);
                 MisyonlariKontrolEt();
             }
@@ -1371,6 +1514,7 @@ namespace EcoGuard.Engine
             }
 
             BinaIcinGorevAraciKaydet(yeniYapi);
+            SuBaglantilariniHesapla();
 
             string mesaj = anindaTamamla
                 ? string.Format("Kuruldu: {0} ({1}, {2}) [{3},{4}]", yeniYapi.Ad, yeniYapi.Kod, yeniYapi.BoyutMetni, yeniYapi.Satir + 1, yeniYapi.Sutun + 1)
@@ -1456,6 +1600,7 @@ namespace EcoGuard.Engine
 
             string mesaj = string.Format("[YIKIM] {0} ({1}) yıkıldı; parselde toprak/enkaz alanı kaldı (+{2:N0} EcoTL tam iade).", y.Ad, y.Kod, iade);
             GunlugeYaz(mesaj);
+            SuBaglantilariniHesapla();
             MetrikleriGuncelle(false);
             return mesaj;
         }
@@ -1974,6 +2119,7 @@ namespace EcoGuard.Engine
             if (y is SaglikVeEgitimMerkezi) return "OKUL";
             if (y is SehirParki) return "PARK";
             if (y is GeriDonusumMerkezi) return "DONUSUM";
+            if (y is SuPompasi) return "SU_POMPASI";
             if (y is SanayiTesisi) return "FABRIKA";
             if (y is PolisMerkezi) return "POLIS";
             if (y is ItfaiyeMerkezi) return "ITFAIYE";
@@ -1991,6 +2137,7 @@ namespace EcoGuard.Engine
                 case "OKUL": return new SaglikVeEgitimMerkezi(r, c);
                 case "PARK": return new SehirParki(r, c);
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
+                case "SU_POMPASI": return new SuPompasi(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
                 case "ITFAIYE": return new ItfaiyeMerkezi(r, c);
@@ -2042,6 +2189,10 @@ namespace EcoGuard.Engine
                         {
                             sb.AppendLine(string.Format("ARAZI_YON|{0}|{1}|{2}", r, c, (int)yolYonuHaritasi[r, c]));
                         }
+                    }
+                    if (boruHaritasi[r, c])
+                    {
+                        sb.AppendLine(string.Format("BORU|{0}|{1}", r, c));
                     }
                 }
             }
@@ -2192,6 +2343,15 @@ namespace EcoGuard.Engine
                     if (r >= 0 && r < Sabitler.HARITA_SATIR && c >= 0 && c < Sabitler.HARITA_SUTUN)
                     {
                         motor.yolYonuHaritasi[r, c] = (YolYonu)int.Parse(p[3]);
+                    }
+                }
+                else if (motor != null && p[0] == "BORU" && p.Length >= 3)
+                {
+                    int r = int.Parse(p[1]);
+                    int c = int.Parse(p[2]);
+                    if (r >= 0 && r < Sabitler.HARITA_SATIR && c >= 0 && c < Sabitler.HARITA_SUTUN)
+                    {
+                        motor.boruHaritasi[r, c] = true;
                     }
                 }
                 else if (motor != null && p[0] == "YAPI" && p.Length >= 9)
