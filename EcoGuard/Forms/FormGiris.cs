@@ -44,6 +44,14 @@ namespace EcoGuard.Forms
         private FormWindowState oncekiPencereDurumu = FormWindowState.Normal;
         private Rectangle oncekiPencereAlani;
 
+        // Oyun açılışında pikselleşme / yarım çizim görüntüsünü gizleyen şık geçiş perdesi
+        private OyunMenuPaneli pnlGecis;
+        private readonly Timer tmrGecis;
+        private int gecisAdim;
+        private const int GECIS_TOPLAM_ADIM = 10;
+        private string gecisBaslik = "METROPOLY";
+        private string gecisAltYazi = "Şehir hazırlanıyor...";
+
         // Özel cam kart buton dikdörtgenleri ve hover takibi
         private readonly Rectangle[] menuButonAlanlari = new Rectangle[4];
         private int hoverIndeks = -1;
@@ -67,6 +75,18 @@ namespace EcoGuard.Forms
             tmrMenuAnim.Tick += TmrMenuAnim_Tick;
             tmrMenuAnim.Start();
 
+            // Şık oyun geçiş perdesi (ilk kare hazır olana kadar pikselleşmeyi tamamen gizler)
+            pnlGecis = new OyunMenuPaneli();
+            pnlGecis.Dock = DockStyle.Fill;
+            pnlGecis.BackColor = Color.FromArgb(14, 34, 46);
+            pnlGecis.Visible = false;
+            pnlGecis.Paint += PnlGecis_Paint;
+            Controls.Add(pnlGecis);
+
+            tmrGecis = new Timer();
+            tmrGecis.Interval = 28;
+            tmrGecis.Tick += TmrGecis_Tick;
+
             Resize += (s, e) =>
             {
                 MenuButonAlanlariniHesapla();
@@ -80,6 +100,8 @@ namespace EcoGuard.Forms
             {
                 tmrMenuAnim.Stop();
                 tmrMenuAnim.Dispose();
+                tmrGecis.Stop();
+                tmrGecis.Dispose();
                 OyunFormunuTemizle();
                 if (arkaPlanGorsel != null)
                 {
@@ -87,6 +109,87 @@ namespace EcoGuard.Forms
                     arkaPlanGorsel = null;
                 }
             };
+        }
+
+        private void GecisPerdesiGoster(string baslik, string altYazi)
+        {
+            gecisBaslik = baslik;
+            gecisAltYazi = altYazi;
+            gecisAdim = 0;
+            pnlGecis.Visible = true;
+            pnlGecis.BringToFront();
+            pnlGecis.Refresh();
+            tmrGecis.Start();
+        }
+
+        private void TmrGecis_Tick(object sender, EventArgs e)
+        {
+            gecisAdim++;
+            pnlGecis.Invalidate();
+            if (gecisAdim >= GECIS_TOPLAM_ADIM)
+            {
+                tmrGecis.Stop();
+                pnlGecis.Visible = false;
+            }
+        }
+
+        private void PnlGecis_Paint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int w = pnlGecis.Width;
+            int h = pnlGecis.Height;
+
+            // Koyu zümrüt / lacivert gradyan arka plan
+            using (LinearGradientBrush arka = new LinearGradientBrush(
+                new Rectangle(0, 0, Math.Max(1, w), Math.Max(1, h)),
+                Color.FromArgb(14, 48, 44),
+                Color.FromArgb(10, 22, 34),
+                90f))
+            {
+                g.FillRectangle(arka, 0, 0, w, h);
+            }
+
+            // Ortada altın METROPOLY + şehir adı + zarif ilerleme çubuğu
+            using (Font baslikFont = new Font("Segoe UI Black", 34F, FontStyle.Bold))
+            using (Font altFont = new Font("Segoe UI", 12F, FontStyle.Bold))
+            using (LinearGradientBrush altin = new LinearGradientBrush(
+                new Rectangle(0, h / 2 - 70, Math.Max(1, w), 56),
+                Color.FromArgb(255, 248, 214),
+                Color.FromArgb(245, 185, 76),
+                90f))
+            using (SolidBrush acik = new SolidBrush(Color.FromArgb(209, 242, 235)))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center;
+                sf.LineAlignment = StringAlignment.Center;
+                g.DrawString(gecisBaslik, baslikFont, altin, new RectangleF(0, h / 2 - 72, w, 58), sf);
+                g.DrawString(gecisAltYazi, altFont, acik, new RectangleF(0, h / 2 - 10, w, 28), sf);
+            }
+
+            int barW = 280;
+            int barH = 8;
+            int barX = (w - barW) / 2;
+            int barY = h / 2 + 32;
+            float oran = Math.Min(1f, (gecisAdim + 1) / (float)GECIS_TOPLAM_ADIM);
+
+            using (GraphicsPath arkaBar = YuvarlatilmisDikdortgen(new RectangleF(barX, barY, barW, barH), 4f))
+            using (SolidBrush arkaFirca = new SolidBrush(Color.FromArgb(90, 255, 255, 255)))
+            {
+                g.FillPath(arkaFirca, arkaBar);
+            }
+            if (oran > 0.02f)
+            {
+                using (GraphicsPath doluBar = YuvarlatilmisDikdortgen(new RectangleF(barX, barY, Math.Max(8f, barW * oran), barH), 4f))
+                using (LinearGradientBrush doluFirca = new LinearGradientBrush(
+                    new Rectangle(barX, barY, barW, barH),
+                    Color.FromArgb(74, 222, 128),
+                    Color.FromArgb(56, 189, 248),
+                    0f))
+                {
+                    g.FillPath(doluFirca, doluBar);
+                }
+            }
         }
 
         private void YeniSehirKartiniOrtala()
@@ -450,33 +553,39 @@ namespace EcoGuard.Forms
 
             OyunFormunuTemizle();
 
+            // Önce şık geçiş perdesini göster; oyun arka planda tamamen yerleşip çizilene kadar pikselleşme görünmez
+            tmrMenuAnim.Stop();
+            GecisPerdesiGoster("METROPOLY", sehirAdi + " hazırlanıyor...");
+
+            pnlOyunHost.SuspendLayout();
             aktifOyunFormu = new FormAnaSehir(motor);
             aktifOyunFormu.TopLevel = false;
             aktifOyunFormu.FormBorderStyle = FormBorderStyle.None;
             aktifOyunFormu.Dock = DockStyle.Fill;
             aktifOyunFormu.FormClosed += new FormClosedEventHandler(AnaForm_FormClosed);
 
-            tmrMenuAnim.Stop();
             pnlAnaMenu.Visible = false;
             pnlYeniSehirForm.Visible = false;
             pnlOyunHost.Controls.Clear();
             pnlOyunHost.Controls.Add(aktifOyunFormu);
             pnlOyunHost.Visible = true;
-            pnlOyunHost.BringToFront();
+            pnlOyunHost.ResumeLayout(true);
             this.Text = "METROPOLY — " + sehirAdi;
 
-            // Pencere boyutu hiç değiştirilmez; mevcut boyutta anında oyuna geçilir
+            // Pencere boyutu hiç değiştirilmez; perde arkasında form hazır olur
             aktifOyunFormu.Show();
+            pnlGecis.BringToFront();
         }
 
         private void AnaMenuyeDon()
         {
+            GecisPerdesiGoster("METROPOLY", "Ana menüye dönülüyor...");
             OyunFormunuTemizle();
             pnlOyunHost.Visible = false;
             pnlYeniSehirForm.Visible = false;
             pnlAnaMenu.Visible = true;
-            pnlAnaMenu.BringToFront();
             this.Text = "METROPOLY — Ana Menü";
+            pnlGecis.BringToFront();
             tmrMenuAnim.Start();
         }
 
