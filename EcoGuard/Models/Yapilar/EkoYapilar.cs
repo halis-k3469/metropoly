@@ -1,0 +1,292 @@
+using System.Drawing;
+
+namespace EcoGuard.Models.Yapilar
+{
+    /// <summary>
+    /// Harita karelerine inşa edilebilen gerçek kentsel binalar (Ev, Apartman, Hizmet, Fabrika, Park).
+    /// Güneş, Rüzgar, Su ve Elektrik yapı olmaktan çıkarılmış; şehir şebekesi/doğal kaynak olarak üst çubuğa taşınmıştır.
+    /// Üye 2 sorumluluk alanı.
+    /// </summary>
+    public class MustakilEv : Yapi
+    {
+        private bool akilliSayacAktif;
+
+        public MustakilEv(int satir, int sutun)
+            : base("Müstakil Eko-Ev", "EV", BinaKategorisi.Konut, satir, sutun,
+                  550, 30, 1, Color.FromArgb(46, 134, 193))
+        {
+            akilliSayacAktif = false;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava)
+        {
+            double tuketim = -8.0 * Seviye;
+            if (akilliSayacAktif) tuketim *= 0.75;
+            return tuketim * VerimCarpani();
+        }
+
+        public override double SuDengesiHesapla(HavaDurumu hava)
+        {
+            double tuketim = -7.0 * Seviye;
+            if (akilliSayacAktif) tuketim *= 0.80;
+            return tuketim * VerimCarpani();
+        }
+
+        public override double KarbonEtkisiHesapla(HavaDurumu hava)
+        {
+            return 2.5 * Seviye * VerimCarpani();
+        }
+
+        public override double GelirHesapla()
+        {
+            return 135.0 * Seviye * VerimCarpani();
+        }
+
+        public override int NufusKapasitesiHesapla()
+        {
+            return DevreDisiMi ? 0 : 30 * Seviye;
+        }
+
+        public override double MutlulukEtkisiHesapla()
+        {
+            return DevreDisiMi ? -4.0 : (3.5 + (akilliSayacAktif ? 2.0 : 0.0));
+        }
+
+        public string AkilliSayacAktifEt()
+        {
+            akilliSayacAktif = true;
+            return string.Format("{0}: Evde akıllı elektrik/su sayacı aktif edildi (%25 tasarruf).", Kod);
+        }
+
+        public override string OzelEylemCalistir()
+        {
+            return AkilliSayacAktifEt();
+        }
+    }
+
+    public class EkoApartman : Yapi
+    {
+        private bool catiIzolasyonuVar;
+
+        public EkoApartman(int satir, int sutun)
+            : base("Yeşil Apartman Sitesi", "APARTMAN", BinaKategorisi.Konut, satir, sutun,
+                  950, 55, 1, Color.FromArgb(31, 97, 141))
+        {
+            catiIzolasyonuVar = false;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava)
+        {
+            double tuketim = -15.0 * Seviye;
+            if (catiIzolasyonuVar) tuketim *= 0.78;
+            return tuketim * VerimCarpani();
+        }
+
+        public override double SuDengesiHesapla(HavaDurumu hava)
+        {
+            double tuketim = -13.0 * Seviye;
+            if (catiIzolasyonuVar) tuketim *= 0.82;
+            return tuketim * VerimCarpani();
+        }
+
+        public override double KarbonEtkisiHesapla(HavaDurumu hava)
+        {
+            double k = 5.0 * Seviye;
+            if (catiIzolasyonuVar) k *= 0.70;
+            return k * VerimCarpani();
+        }
+
+        public override double GelirHesapla()
+        {
+            return 250.0 * Seviye * VerimCarpani();
+        }
+
+        public override int NufusKapasitesiHesapla()
+        {
+            return DevreDisiMi ? 0 : 75 * Seviye;
+        }
+
+        public override double MutlulukEtkisiHesapla()
+        {
+            return DevreDisiMi ? -6.0 : (4.0 + (catiIzolasyonuVar ? 2.5 : 0.0));
+        }
+
+        public string CatiIzolasyonuYap()
+        {
+            catiIzolasyonuVar = true;
+            return string.Format("{0}: Apartman ısı ve yağmur suyu izolasyonu tamamlandı!", Kod);
+        }
+
+        public override string OzelEylemCalistir()
+        {
+            return CatiIzolasyonuYap();
+        }
+    }
+
+    public class Gokdelen : Yapi
+    {
+        private bool akilliCepheAktif;
+
+        public Gokdelen(int satir, int sutun)
+            : base("Eko-Gökdelen Rezidans", "GÖKDELEN", BinaKategorisi.Konut, satir, sutun,
+                  1600, 95, 2, Color.FromArgb(52, 152, 219))
+        {
+            akilliCepheAktif = false;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava)
+        {
+            double tuketim = -28.0 * Seviye;
+            if (akilliCepheAktif) tuketim *= 0.72;
+            return tuketim * VerimCarpani();
+        }
+
+        public override double SuDengesiHesapla(HavaDurumu hava)
+        {
+            double tuketim = -24.0 * Seviye;
+            if (akilliCepheAktif) tuketim *= 0.78;
+            return tuketim * VerimCarpani();
+        }
+
+        public override double KarbonEtkisiHesapla(HavaDurumu hava)
+        {
+            double k = 7.5 * Seviye;
+            if (akilliCepheAktif) k *= 0.65;
+            return k * VerimCarpani();
+        }
+
+        public override double GelirHesapla()
+        {
+            return 480.0 * Seviye * VerimCarpani();
+        }
+
+        public override int NufusKapasitesiHesapla()
+        {
+            return DevreDisiMi ? 0 : 180 * Seviye;
+        }
+
+        public override double MutlulukEtkisiHesapla()
+        {
+            return DevreDisiMi ? -9.0 : (6.5 + (akilliCepheAktif ? 3.0 : 0.0));
+        }
+
+        public override string OzelEylemCalistir()
+        {
+            akilliCepheAktif = true;
+            return string.Format("{0}: Akıllı cam cephe ve gri su geri dönüşümü aktif edildi!", Kod);
+        }
+    }
+
+    public class SaglikVeEgitimMerkezi : Yapi
+    {
+        public SaglikVeEgitimMerkezi(int satir, int sutun)
+            : base("Okul & Sağlık Merkezi", "OKUL/KLİNİK", BinaKategorisi.Hizmet, satir, sutun,
+                  850, 50, 2, Color.FromArgb(14, 116, 144))
+        {
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -10.0 * Seviye * VerimCarpani(); }
+        public override double SuDengesiHesapla(HavaDurumu hava) { return -8.0 * Seviye * VerimCarpani(); }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava) { return -3.0 * Seviye * VerimCarpani(); }
+        public override double GelirHesapla() { return 60.0 * Seviye * VerimCarpani(); }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return DevreDisiMi ? -6.0 : 8.5 * Seviye; }
+
+        public string CevreSemineriDuzenle()
+        {
+            Onar(15);
+            return string.Format("{0}: Vatandaşlara sıfır atık ve tasarruf semineri verildi (+15 Dayanıklılık).", Kod);
+        }
+
+        public override string OzelEylemCalistir() { return CevreSemineriDuzenle(); }
+    }
+
+    public class SehirParki : Yapi
+    {
+        private int ekFidanSayisi;
+
+        public SehirParki(int satir, int sutun)
+            : base("Sosyal Yaşam Parkı", "PARK", BinaKategorisi.YesilAlan, satir, sutun,
+                  450, 20, 2, Color.FromArgb(39, 174, 96))
+        {
+            ekFidanSayisi = 0;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -2.0 * VerimCarpani(); }
+        public override double SuDengesiHesapla(HavaDurumu hava)
+        {
+            return (hava == HavaDurumu.Yagmurlu ? 2.0 : -3.0) * VerimCarpani();
+        }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava)
+        {
+            return -(14.0 * Seviye + ekFidanSayisi * 1.5) * VerimCarpani();
+        }
+        public override double GelirHesapla() { return 20.0 * Seviye; }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return (6.0 * Seviye) + (ekFidanSayisi * 0.5); }
+
+        public string FidanDikimKampanyasi()
+        {
+            ekFidanSayisi += 2;
+            return string.Format("{0}: Sosyal parkta fidan kampanyası tamamlandı (Ek ağaç: {1}).", Kod, ekFidanSayisi);
+        }
+
+        public override string OzelEylemCalistir() { return FidanDikimKampanyasi(); }
+    }
+
+    public class GeriDonusumMerkezi : Yapi
+    {
+        public GeriDonusumMerkezi(int satir, int sutun)
+            : base("Geri Dönüşüm Tesisi", "DÖNÜŞÜM", BinaKategorisi.Hizmet, satir, sutun,
+                  800, 45, 2, Color.FromArgb(20, 143, 119))
+        {
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -7.0 * Seviye * VerimCarpani(); }
+        public override double SuDengesiHesapla(HavaDurumu hava) { return -4.0 * Seviye * VerimCarpani(); }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava) { return -12.0 * Seviye * VerimCarpani(); }
+        public override double GelirHesapla() { return 120.0 * Seviye * VerimCarpani(); }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return 4.5; }
+
+        public string AtikAyristirmaSeferi()
+        {
+            Onar(10);
+            return string.Format("{0}: Mahalle bazlı geri dönüşüm toplama seferi tamamlandı.", Kod);
+        }
+
+        public override string OzelEylemCalistir() { return AtikAyristirmaSeferi(); }
+    }
+
+    public class SanayiTesisi : Yapi
+    {
+        private bool bacaFiltresiVar;
+
+        public SanayiTesisi(int satir, int sutun)
+            : base("Üretim Fabrikası", "FABRİKA", BinaKategorisi.Sanayi, satir, sutun,
+                  1100, 65, 2, Color.FromArgb(100, 116, 139))
+        {
+            bacaFiltresiVar = false;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -20.0 * Seviye * VerimCarpani(); }
+        public override double SuDengesiHesapla(HavaDurumu hava) { return -14.0 * Seviye * VerimCarpani(); }
+        public override double KarbonEtkisiHesapla(HavaDurumu hava)
+        {
+            double karbon = 22.0 * Seviye;
+            if (bacaFiltresiVar) karbon *= 0.55;
+            return karbon * VerimCarpani();
+        }
+        public override double GelirHesapla() { return 360.0 * Seviye * VerimCarpani(); }
+        public override int NufusKapasitesiHesapla() { return 0; }
+        public override double MutlulukEtkisiHesapla() { return bacaFiltresiVar ? -2.5 : -7.0; }
+
+        public string BacaFiltresiTak()
+        {
+            bacaFiltresiVar = true;
+            return string.Format("{0}: Fabrikaya HEPA baca filtresi takıldı! Karbon salımı %45 düştü.", Kod);
+        }
+
+        public override string OzelEylemCalistir() { return BacaFiltresiTak(); }
+    }
+}

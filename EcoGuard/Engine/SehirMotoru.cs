@@ -1,0 +1,1758 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Text;
+using EcoGuard.Models;
+using EcoGuard.Models.Araclar;
+using EcoGuard.Models.Interfaces;
+using EcoGuard.Models.Olaylar;
+using EcoGuard.Models.Tasitlar;
+using EcoGuard.Models.Yapilar;
+using EcoGuard.Structs;
+
+namespace EcoGuard.Engine
+{
+    /// <summary>
+    /// EcoGuard 20x20 3D İzometrik şehir simülasyonunun ortak çekirdek motoru.
+    /// - Polis araçları: 1 dakikada bir Polis Merkezinin yetki sınırları içindeki yollarda devriye atıp merkeze döner.
+    /// - İtfaiye araçları: Yalnızca yangın çıkan evlere yoldan gidip yangın sönene kadar duraklar ve merkeze döner.
+    /// </summary>
+    public class SehirMotoru
+    {
+        private const int BIR_DAKIKA_TICK = 666; // 666 * 90ms ≈ 60 saniye (1 dakika)
+        private const int IKI_DAKIKA_TICK = 1332; // 1332 * 90ms ≈ 120 saniye (2 dakika)
+
+        private Yapi[,] harita;
+        private AraziTipi[,] araziHaritasi;
+        private int[,] yikintiSayac;
+        private HazineHesabi hazine;
+        private BelediyeBaskani baskan;
+        private FaturaSistemi faturaSistemi;
+        private List<SehirTasiti> filo;
+        private List<GorevAraci> gorevAraclari;
+        private List<Misyon> misyonlar;
+        private List<string> olayGunlugu;
+        private Random rnd;
+        private int polisDevriyeTickSayaci;
+
+        private double[] butceGecmisi;
+        private double[] karbonGecmisi;
+        private double[] mutlulukGecmisi;
+        private double[] guvenlikGecmisi;
+        private int gecmisSayisi;
+
+        public int Tur { get; private set; }
+        public OyunZorlugu Zorluk { get; private set; }
+        public Mevsim MevcutMevsim { get; private set; }
+        public HavaDurumu MevcutHava { get; private set; }
+        public GunZamani MevcutGunZamani { get; private set; }
+
+        public int SebekeSeviyesi { get; private set; }
+        public int GunesVerimiYuzde { get; private set; }
+        public int RuzgarVerimiYuzde { get; private set; }
+        public int ElektrikDolulukYuzde { get; private set; }
+        public int SuDolulukYuzde { get; private set; }
+        public string AnlikKaynakBildirimi { get; private set; }
+        public int KaynakUyariSeviyesi { get; private set; }
+
+        public double EnerjiDengesi { get; private set; }
+        public double SuDengesi { get; private set; }
+        public double KarbonAyakIzi { get; private set; }
+        public double Mutluluk { get; private set; }
+        public double GuvenlikPuani { get; private set; }
+        public int Nufus { get; private set; }
+        public SehirNotu MevcutNot { get; private set; }
+
+        public double Butce { get { return hazine.GetBakiye(); } }
+        public HazineHesabi Hazine { get { return hazine; } }
+        public BelediyeBaskani Baskan { get { return baskan; } }
+        public FaturaSistemi Faturalar { get { return faturaSistemi; } }
+        public List<SehirTasiti> Filo { get { return filo; } }
+        public List<GorevAraci> GorevAraclari { get { return gorevAraclari; } }
+        public List<Misyon> Misyonlar { get { return misyonlar; } }
+        public List<string> OlayGunlugu { get { return olayGunlugu; } }
+
+        public int SonrakiPolisDevriyeKalanSaniye
+        {
+            get
+            {
+                int kalanTick = BIR_DAKIKA_TICK - polisDevriyeTickSayaci;
+                if (kalanTick < 0) kalanTick = 0;
+                return (int)Math.Ceiling(kalanTick * 0.09);
+            }
+        }
+
+        public double[] ButceGecmisi { get { return butceGecmisi; } }
+        public double[] KarbonGecmisi { get { return karbonGecmisi; } }
+        public double[] MutlulukGecmisi { get { return mutlulukGecmisi; } }
+        public double[] GuvenlikGecmisi { get { return guvenlikGecmisi; } }
+        public int GecmisSayisi { get { return gecmisSayisi; } }
+
+        public SehirMotoru(string baskanAdi, string sehirAdi, OyunZorlugu zorluk)
+        {
+            Yapi.SayaclariSifirla();
+            SehirOlayi.IstatistikSifirla();
+
+            this.harita = new Yapi[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
+            this.araziHaritasi = new AraziTipi[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
+            this.yikintiSayac = new int[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
+            this.rnd = new Random();
+            this.Zorluk = zorluk;
+            this.Tur = 1;
+            this.MevcutMevsim = Mevsim.Ilkbahar;
+            this.MevcutHava = HavaDurumu.Gunesli;
+            this.MevcutGunZamani = GunZamani.Gunduz;
+            this.SebekeSeviyesi = 1;
+            this.polisDevriyeTickSayaci = 0;
+
+            double baslangicPara = 8500;
+            switch (zorluk)
+            {
+                case OyunZorlugu.Kolay: baslangicPara = 11500; break;
+                case OyunZorlugu.Normal: baslangicPara = 8500; break;
+                case OyunZorlugu.Zor: baslangicPara = 5800; break;
+            }
+
+            this.hazine = new HazineHesabi(baslangicPara);
+            this.baskan = new BelediyeBaskani();
+            this.baskan.KullaniciAdi = baskanAdi;
+            this.baskan.SehirAdi = sehirAdi;
+            this.baskan.GorevTuru = 1;
+
+            this.faturaSistemi = new FaturaSistemi();
+            this.filo = new List<SehirTasiti>();
+            this.gorevAraclari = new List<GorevAraci>();
+            this.misyonlar = new List<Misyon>();
+            this.olayGunlugu = new List<string>();
+
+            this.butceGecmisi = new double[Sabitler.GECMIS_UZUNLUGU];
+            this.karbonGecmisi = new double[Sabitler.GECMIS_UZUNLUGU];
+            this.mutlulukGecmisi = new double[Sabitler.GECMIS_UZUNLUGU];
+            this.guvenlikGecmisi = new double[Sabitler.GECMIS_UZUNLUGU];
+            this.gecmisSayisi = 0;
+
+            this.Mutluluk = 74.0;
+            this.KarbonAyakIzi = 14.0;
+            this.GuvenlikPuani = 45.0;
+
+            MisyonlariHazirla();
+            GunlugeYaz(string.Format("Hoş geldiniz Başkan {0}! 20x20 {1} adası hazır. Sağ tık sürükleyerek yol döşeyebilirsiniz.",
+                baskanAdi, sehirAdi));
+            MetrikleriGuncelle(true);
+        }
+
+        private void MisyonlariHazirla()
+        {
+            misyonlar.Add(new Misyon("M1", "İlk Yeşil Koridor", "En az 3 bitişik Sosyal Yaşam Parkı kur.", 800));
+            misyonlar.Add(new Misyon("M2", "Acil & Güvenlik Ağı", "Polis Merkezi, İtfaiye ve Askeri Komutanlık kur.", 1300));
+            misyonlar.Add(new Misyon("M3", "Gelişen Konut Nüfusu", "Ev ve Apartmanlarla nüfusu 220 üzerine çıkar.", 900));
+            misyonlar.Add(new Misyon("M4", "A Seviye Eko-Şehir", "Şehir Eko-Notunu A seviyesine yükselt.", 1500));
+        }
+
+        public void DemoSehirOlustur()
+        {
+            hazine.ParaYatir(16000);
+            SebekeSeviyesi = 3;
+
+            // Çift Şeritli Ana Bulvar
+            for (int i = 4; i <= 16; i++)
+            {
+                araziHaritasi[10, i] = AraziTipi.CiftSeritliYol;
+                araziHaritasi[i, 10] = AraziTipi.CiftSeritliYol;
+            }
+            for (int r = 16; r <= 19; r++)
+            {
+                araziHaritasi[r, 10] = AraziTipi.CiftSeritliYol;
+            }
+
+            // Tek Şeritli Mahalle Sokakları
+            for (int i = 6; i <= 14; i++)
+            {
+                if (araziHaritasi[6, i] == AraziTipi.DogalYesilAlan) araziHaritasi[6, i] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[14, i] == AraziTipi.DogalYesilAlan) araziHaritasi[14, i] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[i, 6] == AraziTipi.DogalYesilAlan) araziHaritasi[i, 6] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[i, 14] == AraziTipi.DogalYesilAlan) araziHaritasi[i, 14] = AraziTipi.TekSeritliYol;
+            }
+
+            // Çok Katlı Apartmanlar
+            EkoApartman kule1 = new EkoApartman(7, 11);
+            YapiInsaEt(kule1, true);
+            kule1.SeviyeAtla();
+            kule1.SeviyeAtla();
+
+            EkoApartman kule2 = new EkoApartman(7, 12);
+            YapiInsaEt(kule2, true);
+            kule2.SeviyeAtla();
+
+            EkoApartman kule3 = new EkoApartman(8, 12);
+            YapiInsaEt(kule3, true);
+
+            // Tek Katlı Müstakil Ev Mahallesi
+            YapiInsaEt(new MustakilEv(7, 7), true);
+            YapiInsaEt(new MustakilEv(7, 8), true);
+            YapiInsaEt(new MustakilEv(8, 7), true);
+            YapiInsaEt(new MustakilEv(8, 8), true);
+
+            // Okul & Sağlık Kompleksi
+            SaglikVeEgitimMerkezi hastane = new SaglikVeEgitimMerkezi(11, 7);
+            YapiInsaEt(hastane, true);
+
+            // Sosyal Yaşam Parkları
+            YapiInsaEt(new SehirParki(11, 11), true);
+            YapiInsaEt(new SehirParki(11, 12), true);
+            YapiInsaEt(new SehirParki(12, 11), true);
+
+            // Hizmet, Fabrika, Polis Merkezi, İtfaiye Merkezi ve Askeri Komutanlık
+            YapiInsaEt(new GeriDonusumMerkezi(12, 8), true);
+            YapiInsaEt(new SanayiTesisi(13, 13), true);
+            YapiInsaEt(new PolisMerkezi(9, 9), true);
+            YapiInsaEt(new ItfaiyeMerkezi(9, 11), true);
+            YapiInsaEt(new AskeriKomutanlik(12, 12), true);
+
+            FiloAraciEkle(new ElektrikliOtobus("EcoBus-01"));
+            FiloAraciEkle(new OtonomGuvenlikDronu("GuardDrone-X1"));
+            faturaSistemi.FaturaEkle("elektrik", 180);
+            faturaSistemi.FaturaEkle("su", 120);
+
+            // Demo açılışında oyuncunun hemen görmesi için ilk polis devriyesini 5 saniye sonra başlatacak şekilde sayacı ayarla
+            polisDevriyeTickSayaci = BIR_DAKIKA_TICK - 55;
+
+            GunlugeYaz("Demo Şehir yüklendi! Polis araçları 1 dk'da bir yetki sınırında devriye atar, İtfaiye yangın anında çıkar.");
+            MetrikleriGuncelle(true);
+        }
+
+        // =========================================================================
+        // POLİS (1 DK YETKİ SINIRI DEVRİYESİ) VE İTFAİYE (YANGIN MÜDAHALESİ) AI
+        // =========================================================================
+
+        private void BinaIcinGorevAraciKaydet(Yapi yapi)
+        {
+            if (yapi is PolisMerkezi)
+            {
+                gorevAraclari.Add(new GorevAraci(GorevAraciTipi.PolisDevriye, yapi));
+            }
+            else if (yapi is ItfaiyeMerkezi)
+            {
+                gorevAraclari.Add(new GorevAraci(GorevAraciTipi.ItfaiyeKamyonu, yapi));
+            }
+        }
+
+        private void BinaGorevAraciniSil(Yapi yapi)
+        {
+            for (int i = gorevAraclari.Count - 1; i >= 0; i--)
+            {
+                if (gorevAraclari[i].MerkezBina == yapi)
+                {
+                    gorevAraclari.RemoveAt(i);
+                }
+            }
+        }
+
+        public bool MerkezAraciGarajdaMi(Yapi merkez)
+        {
+            foreach (GorevAraci a in gorevAraclari)
+            {
+                if (a.MerkezBina == merkez)
+                {
+                    return !a.SahadaAktifMi;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Her 90ms animasyon adımında:
+        /// 1) 1 dakikalık (60 sn) polis devriye zamanlayıcısını kontrol eder ve yetki sınırında devriye çıkarır.
+        /// 2) Sahadaki polis ve itfaiye araçlarını ilerletir.
+        /// 3) İtfaiye yoksa yanan binalara hafif hasar uygular; bekleyen yangın varsa boşalan itfaiyeyi sevk eder.
+        /// </summary>
+        public bool AracVeAcilDurumlariGuncelle(int animasyonAdimi)
+        {
+            bool durumDegisti = false;
+
+            // 1) 1 Dakikada Bir (666 * 90ms ≈ 60 sn) Polis Devriyesi
+            polisDevriyeTickSayaci++;
+            if (polisDevriyeTickSayaci >= BIR_DAKIKA_TICK)
+            {
+                polisDevriyeTickSayaci = 0;
+                if (TumPolisMerkezlerindenDevriyeCikar())
+                {
+                    durumDegisti = true;
+                }
+            }
+
+            // 1.5) Yıkılan yapı/yol karelerinin gizli 2 dakikalık (timerı gösterilmeyen) yeşerme sayacı
+            for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
+            {
+                for (int c = 0; c < Sabitler.HARITA_SUTUN; c++)
+                {
+                    if (yikintiSayac[r, c] > 0)
+                    {
+                        if (harita[r, c] != null || araziHaritasi[r, c] != AraziTipi.YikilmisBinaTopragi)
+                        {
+                            yikintiSayac[r, c] = 0;
+                        }
+                        else
+                        {
+                            yikintiSayac[r, c]--;
+                            if (yikintiSayac[r, c] == 0)
+                            {
+                                araziHaritasi[r, c] = AraziTipi.DogalYesilAlan;
+                                durumDegisti = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2) Görev araçlarını güncelle
+            foreach (GorevAraci arac in gorevAraclari)
+            {
+                bool yanginSondu;
+                Yapi sonenBina;
+                arac.AdimGuncelle(out yanginSondu, out sonenBina);
+                if (yanginSondu && sonenBina != null)
+                {
+                    MutlulukDegistir(2.0);
+                    GunlugeYaz(string.Format("[YANGIN SÖNDÜRÜLDÜ] İtfaiye ekibi {0} ({1}) yangınını söndürdü, merkeze dönüyor!",
+                        sonenBina.Ad, sonenBina.Kod));
+                    durumDegisti = true;
+                }
+            }
+
+            // 3) Aktif yangın kontrolü: Boşta itfaiye varsa müdahale edilmeyen yangına yönlendir; yoksa yavaş hasar
+            if (animasyonAdimi % 15 == 0)
+            {
+                foreach (Yapi y in TumYapilariGetir())
+                {
+                    if (!y.YanginVarMi) continue;
+
+                    bool mudahaleEdiliyor = false;
+                    foreach (GorevAraci a in gorevAraclari)
+                    {
+                        if (a.Tip == GorevAraciTipi.ItfaiyeKamyonu && a.HedefYananBina == y)
+                        {
+                            mudahaleEdiliyor = true;
+                            break;
+                        }
+                    }
+
+                    if (!mudahaleEdiliyor)
+                    {
+                        if (!YanginaItfaiyeSevkEt(y))
+                        {
+                            // Şehirde müsait itfaiye yoksa bina yangın hasarı alır
+                            y.HasarAl(2);
+                            if (y.YanginSondurAdimi(4.0))
+                            {
+                                GunlugeYaz(string.Format("[YANGIN HASARI] {0} ({1}) itfaiye müdahalesi olmadan yandı (Can: %{2}).",
+                                    y.Ad, y.Kod, y.Dayaniklilik));
+                                durumDegisti = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return durumDegisti;
+        }
+
+        public bool TumPolisMerkezlerindenDevriyeCikar()
+        {
+            bool cikanOldu = false;
+            foreach (GorevAraci arac in gorevAraclari)
+            {
+                if (arac.Tip == GorevAraciTipi.PolisDevriye &&
+                    !arac.SahadaAktifMi &&
+                    !arac.MerkezBina.InsaatHalindeMi &&
+                    !arac.MerkezBina.DevreDisiMi)
+                {
+                    PolisMerkezi pm = (PolisMerkezi)arac.MerkezBina;
+                    List<Point> rota = PolisDevriyeRotasiOlustur(pm);
+                    if (rota.Count >= 2)
+                    {
+                        arac.PolisDevriyesiBaslat(rota);
+                        cikanOldu = true;
+                    }
+                }
+            }
+
+            if (cikanOldu)
+            {
+                GunlugeYaz("[POLİS DEVRİYESİ] Polis araçları yetki sınırları içindeki caddelerde 1 dk'lık devriyeye çıktı.");
+            }
+            return cikanOldu;
+        }
+
+        public void TekPolisMerkeziDevriyeCikar(PolisMerkezi pm)
+        {
+            foreach (GorevAraci arac in gorevAraclari)
+            {
+                if (arac.MerkezBina == pm && !arac.SahadaAktifMi)
+                {
+                    List<Point> rota = PolisDevriyeRotasiOlustur(pm);
+                    if (rota.Count >= 2)
+                    {
+                        arac.PolisDevriyesiBaslat(rota);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Polis Merkezinin yalnızca yetki sınırları (KorumaYaricapi) içindeki asfalt yollarda gezinen
+        /// ve tekrar Polis Merkezine geri dönen devriye rotası üretir.
+        /// </summary>
+        private List<Point> PolisDevriyeRotasiOlustur(PolisMerkezi pm)
+        {
+            List<Point> rota = new List<Point>();
+            Point merkez = new Point(pm.Satir, pm.Sutun);
+            rota.Add(merkez);
+
+            int yaricap = pm.KorumaYaricapi;
+
+            // Yetki sınırı içindeki en yakın yol karesini bul
+            Point baslangicYol = new Point(-1, -1);
+            int enKisaMesafe = 999;
+
+            for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
+            {
+                for (int c = 0; c < Sabitler.HARITA_SUTUN; c++)
+                {
+                    int m = Math.Abs(r - pm.Satir) + Math.Abs(c - pm.Sutun);
+                    if (m <= yaricap && YolVarMi(r, c) && m < enKisaMesafe)
+                    {
+                        enKisaMesafe = m;
+                        baslangicYol = new Point(r, c);
+                    }
+                }
+            }
+
+            // Yetki sınırında hiç yol döşenmemişse binanın hemen çevresinde kısa çevre turu atıp dönsün
+            if (baslangicYol.X < 0)
+            {
+                int[,] cevre = new int[,] { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, 0 } };
+                for (int i = 0; i < 6; i++)
+                {
+                    int nr = pm.Satir + cevre[i, 0];
+                    int nc = pm.Sutun + cevre[i, 1];
+                    if (nr >= 0 && nr < Sabitler.HARITA_SATIR && nc >= 0 && nc < Sabitler.HARITA_SUTUN && harita[nr, nc] == null)
+                    {
+                        rota.Add(new Point(nr, nc));
+                    }
+                }
+                rota.Add(merkez);
+                return rota;
+            }
+
+            // Merkezden başlangıç yoluna bağlan
+            List<Point> cikisBaglantisi = EnKisaYolBul(merkez, baslangicYol, true, pm);
+            for (int i = 1; i < cikisBaglantisi.Count; i++) rota.Add(cikisBaglantisi[i]);
+
+            // Yetki sınırı içindeki bağlantılı yollarda 14 adıma kadar devriye gezintisi yap
+            Point mevcut = baslangicYol;
+            Point onceki = merkez;
+            HashSet<int> ziyaret = new HashSet<int>();
+            int[] drs = new int[] { -1, 0, 1, 0 };
+            int[] dcs = new int[] { 0, 1, 0, -1 };
+
+            for (int adim = 0; adim < 14; adim++)
+            {
+                ziyaret.Add(mevcut.X * 100 + mevcut.Y);
+                List<Point> adaylar = new List<Point>();
+                List<Point> yedekAdaylar = new List<Point>();
+
+                for (int d = 0; d < 4; d++)
+                {
+                    int nr = mevcut.X + drs[d];
+                    int nc = mevcut.Y + dcs[d];
+                    if (nr < 0 || nr >= Sabitler.HARITA_SATIR || nc < 0 || nc >= Sabitler.HARITA_SUTUN) continue;
+
+                    int mesafe = Math.Abs(nr - pm.Satir) + Math.Abs(nc - pm.Sutun);
+                    if (mesafe > yaricap || !YolVarMi(nr, nc)) continue;
+
+                    Point aday = new Point(nr, nc);
+                    if (!ziyaret.Contains(nr * 100 + nc))
+                    {
+                        adaylar.Add(aday);
+                    }
+                    else if (aday.X != onceki.X || aday.Y != onceki.Y)
+                    {
+                        yedekAdaylar.Add(aday);
+                    }
+                }
+
+                Point secilen;
+                if (adaylar.Count > 0)
+                {
+                    secilen = adaylar[rnd.Next(0, adaylar.Count)];
+                }
+                else if (yedekAdaylar.Count > 0)
+                {
+                    secilen = yedekAdaylar[rnd.Next(0, yedekAdaylar.Count)];
+                }
+                else if (onceki.X != merkez.X || onceki.Y != merkez.Y)
+                {
+                    secilen = onceki;
+                }
+                else
+                {
+                    break;
+                }
+
+                rota.Add(secilen);
+                onceki = mevcut;
+                mevcut = secilen;
+            }
+
+            // Devriye bitince yetki sınırındaki yollardan merkeze dönüş rotası ekle
+            List<Point> donus = EnKisaYolBul(mevcut, merkez, true, pm);
+            for (int i = 1; i < donus.Count; i++)
+            {
+                rota.Add(donus[i]);
+            }
+            if (rota[rota.Count - 1].X != merkez.X || rota[rota.Count - 1].Y != merkez.Y)
+            {
+                rota.Add(merkez);
+            }
+
+            return rota;
+        }
+
+        /// <summary>
+        /// Şehirdeki bir evde (Müstakil Ev veya Çok Katlı Apartman) yangın çıkarır ve en yakın İtfaiye Aracını sevk eder!
+        /// </summary>
+        public string KonutYanginiBaslat(Random r)
+        {
+            List<Yapi> konutlar = new List<Yapi>();
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                if (!y.InsaatHalindeMi && !y.YanginVarMi && (y is MustakilEv || y is EkoApartman || y is Gokdelen))
+                {
+                    konutlar.Add(y);
+                }
+            }
+
+            if (konutlar.Count == 0)
+            {
+                return "[BİLGİ] Şehirde yangın çıkabilecek tamamlanmış bir konut (Ev/Apartman) bulunmuyor.";
+            }
+
+            Yapi hedefEv = konutlar[r.Next(0, konutlar.Count)];
+            hedefEv.YanginBaslat();
+            hedefEv.HasarAl(10);
+
+            bool sevkEdildi = YanginaItfaiyeSevkEt(hedefEv);
+            string mesaj;
+            if (sevkEdildi)
+            {
+                mesaj = string.Format("[YANGIN ALARMI!] {0} ({1}) [{2},{3}] parselinde yangın çıktı! 112 İtfaiye aracı olay yerine sevk edildi!",
+                    hedefEv.Ad, hedefEv.Kod, hedefEv.Satir + 1, hedefEv.Sutun + 1);
+            }
+            else
+            {
+                mesaj = string.Format("[KRİTİK YANGIN!] {0} ({1}) [{2},{3}] yanıyor fakat müsait İtfaiye Merkezi yok! Acilen İtfaiye Merkezi kurun!",
+                    hedefEv.Ad, hedefEv.Kod, hedefEv.Satir + 1, hedefEv.Sutun + 1);
+            }
+
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        private bool YanginaItfaiyeSevkEt(Yapi yananEv)
+        {
+            GorevAraci enYakinItfaiye = null;
+            int enKisa = 9999;
+
+            foreach (GorevAraci a in gorevAraclari)
+            {
+                if (a.Tip == GorevAraciTipi.ItfaiyeKamyonu &&
+                    !a.SahadaAktifMi &&
+                    !a.MerkezBina.InsaatHalindeMi &&
+                    !a.MerkezBina.DevreDisiMi)
+                {
+                    int m = Math.Abs(a.MerkezBina.Satir - yananEv.Satir) + Math.Abs(a.MerkezBina.Sutun - yananEv.Sutun);
+                    if (m < enKisa)
+                    {
+                        enKisa = m;
+                        enYakinItfaiye = a;
+                    }
+                }
+            }
+
+            if (enYakinItfaiye == null) return false;
+
+            // Yanan evin hemen bitişiğindeki en uygun yol (veya açık alan) karesini hedefle
+            Point merkezNokta = new Point(enYakinItfaiye.MerkezBina.Satir, enYakinItfaiye.MerkezBina.Sutun);
+            Point hedefDurak = YananEvDuragiBul(yananEv, merkezNokta);
+            List<Point> rota = EnKisaYolBul(merkezNokta, hedefDurak, false, null);
+
+            enYakinItfaiye.YanginGoreviBaslat(yananEv, rota);
+            return true;
+        }
+
+        private Point YananEvDuragiBul(Yapi yananEv, Point kaynak)
+        {
+            int[] drs = new int[] { -1, 0, 1, 0 };
+            int[] dcs = new int[] { 0, 1, 0, -1 };
+            Point enIyi = new Point(yananEv.Satir, yananEv.Sutun);
+            int enDusukPuan = 99999;
+
+            for (int d = 0; d < 4; d++)
+            {
+                int nr = yananEv.Satir + drs[d];
+                int nc = yananEv.Sutun + dcs[d];
+                if (nr < 0 || nr >= Sabitler.HARITA_SATIR || nc < 0 || nc >= Sabitler.HARITA_SUTUN) continue;
+
+                int puan = Math.Abs(nr - kaynak.X) + Math.Abs(nc - kaynak.Y);
+                if (YolVarMi(nr, nc)) puan -= 50; // Yol olan bitişik cepheyi tercih et
+                else if (harita[nr, nc] != null) puan += 200;
+
+                if (puan < enDusukPuan)
+                {
+                    enDusukPuan = puan;
+                    enIyi = new Point(nr, nc);
+                }
+            }
+            return enIyi;
+        }
+
+        /// <summary>
+        /// Asfalt yolları önceliklendiren (maliyet=1, açık arazi=7) Dijkstra en kısa yol algoritması.
+        /// Araçlar önce döşenmiş caddeleri takip eder, yol kopuksa araziden tamamlar.
+        /// </summary>
+        private List<Point> EnKisaYolBul(Point baslangic, Point hedef, bool yetkiSiniriKisitli, PolisMerkezi pm)
+        {
+            int n = Sabitler.HARITA_SATIR;
+            int[,] maliyet = new int[n, n];
+            Point[,] ebeveyn = new Point[n, n];
+            bool[,] islendi = new bool[n, n];
+
+            for (int r = 0; r < n; r++)
+            {
+                for (int c = 0; c < n; c++)
+                {
+                    maliyet[r, c] = 999999;
+                    ebeveyn[r, c] = new Point(-1, -1);
+                }
+            }
+
+            maliyet[baslangic.X, baslangic.Y] = 0;
+            int[] drs = new int[] { -1, 0, 1, 0 };
+            int[] dcs = new int[] { 0, 1, 0, -1 };
+
+            for (int adim = 0; adim < n * n; adim++)
+            {
+                int ur = -1, uc = -1, minM = 999999;
+                for (int r = 0; r < n; r++)
+                {
+                    for (int c = 0; c < n; c++)
+                    {
+                        if (!islendi[r, c] && maliyet[r, c] < minM)
+                        {
+                            minM = maliyet[r, c];
+                            ur = r;
+                            uc = c;
+                        }
+                    }
+                }
+
+                if (ur == -1) break;
+                if (ur == hedef.X && uc == hedef.Y) break;
+                islendi[ur, uc] = true;
+
+                for (int d = 0; d < 4; d++)
+                {
+                    int vr = ur + drs[d];
+                    int vc = uc + dcs[d];
+                    if (vr < 0 || vr >= n || vc < 0 || vc >= n || islendi[vr, vc]) continue;
+
+                    if (yetkiSiniriKisitli && pm != null)
+                    {
+                        int m = Math.Abs(vr - pm.Satir) + Math.Abs(vc - pm.Sutun);
+                        if (m > pm.KorumaYaricapi + 1) continue;
+                    }
+
+                    bool hedefKare = (vr == hedef.X && vc == hedef.Y);
+                    int gecisMaliyeti;
+                    if (YolVarMi(vr, vc)) gecisMaliyeti = 1;
+                    else if (harita[vr, vc] == null || hedefKare) gecisMaliyeti = 7;
+                    else gecisMaliyeti = 45; // Başka binanın üstünden geçmekten kaçın
+
+                    int yeniM = maliyet[ur, uc] + gecisMaliyeti;
+                    if (yeniM < maliyet[vr, vc])
+                    {
+                        maliyet[vr, vc] = yeniM;
+                        ebeveyn[vr, vc] = new Point(ur, uc);
+                    }
+                }
+            }
+
+            List<Point> sonuc = new List<Point>();
+            Point cur = hedef;
+            if (maliyet[hedef.X, hedef.Y] >= 999999)
+            {
+                sonuc.Add(baslangic);
+                sonuc.Add(hedef);
+                return sonuc;
+            }
+
+            while (cur.X != -1 && cur.Y != -1)
+            {
+                sonuc.Add(cur);
+                if (cur.X == baslangic.X && cur.Y == baslangic.Y) break;
+                cur = ebeveyn[cur.X, cur.Y];
+            }
+            sonuc.Reverse();
+            return sonuc;
+        }
+
+        // =========================================================================
+        // HARİTA, YOL, İNŞAAT VE TUR METOTLARI
+        // =========================================================================
+
+        public AraziTipi AraziTipiGetir(int satir, int sutun)
+        {
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return AraziTipi.DogalYesilAlan;
+            return araziHaritasi[satir, sutun];
+        }
+
+        public bool YolVarMi(int satir, int sutun)
+        {
+            AraziTipi tip = AraziTipiGetir(satir, sutun);
+            return tip == AraziTipi.TekSeritliYol || tip == AraziTipi.CiftSeritliYol;
+        }
+
+        /// <summary>
+        /// Bir parselin 4 komşu karesinden (kuzey, güney, doğu, batı) en az birinde yol olup olmadığını döndürür.
+        /// </summary>
+        public bool HaritaYolBaglantisiVarMi(int satir, int sutun)
+        {
+            return YolVarMi(satir - 1, sutun)
+                || YolVarMi(satir + 1, sutun)
+                || YolVarMi(satir, sutun - 1)
+                || YolVarMi(satir, sutun + 1);
+        }
+
+        /// <summary>
+        /// Şehir Parkı yoldan muaftır; diğer tüm binalar çalışmak için en az bir komşu kareden yola bağlı olmalıdır.
+        /// </summary>
+        public bool YapiYolaBagliMi(Yapi y)
+        {
+            if (y == null) return false;
+            if (y is SehirParki) return true;
+            return HaritaYolBaglantisiVarMi(y.Satir, y.Sutun);
+        }
+
+        public void GunZamaniDegistir(GunZamani yeniZaman)
+        {
+            MevcutGunZamani = yeniZaman;
+        }
+
+        public void SonrakiGunZamaninaGec()
+        {
+            if (MevcutGunZamani == GunZamani.Gunduz) MevcutGunZamani = GunZamani.Aksam;
+            else if (MevcutGunZamani == GunZamani.Aksam) MevcutGunZamani = GunZamani.Gece;
+            else MevcutGunZamani = GunZamani.Gunduz;
+        }
+
+        public string YolInsaEt(int satir, int sutun, bool ciftSeritMi)
+        {
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return "Geçersiz parsel.";
+            if (harita[satir, sutun] != null)
+                return "Bu parselde bina var! Önce binayı yıkmalısınız.";
+
+            AraziTipi mevcut = araziHaritasi[satir, sutun];
+            AraziTipi hedefTip = ciftSeritMi ? AraziTipi.CiftSeritliYol : AraziTipi.TekSeritliYol;
+
+            if (mevcut == hedefTip)
+            {
+                return ciftSeritMi
+                    ? "Bu parselde zaten Çift Şeritli Bulvar var."
+                    : "Bu parselde zaten Tek Şeritli Yol var.";
+            }
+
+            double maliyet = ciftSeritMi ? Sabitler.CIFT_SERIT_YOL_MALIYETI : Sabitler.TEK_SERIT_YOL_MALIYETI;
+            if (mevcut == AraziTipi.TekSeritliYol && ciftSeritMi)
+            {
+                maliyet = Sabitler.CIFT_SERIT_YOL_MALIYETI - Sabitler.TEK_SERIT_YOL_MALIYETI;
+            }
+
+            if (!hazine.ParaCek(maliyet))
+            {
+                return string.Format("Yol yapımı için {0:F0} EcoTL gereklidir.", maliyet);
+            }
+
+            araziHaritasi[satir, sutun] = hedefTip;
+            yikintiSayac[satir, sutun] = 0;
+            string yolAdi = ciftSeritMi ? "Çift Şeritli Bulvar" : "Tek Şeritli Yol";
+            string mesaj = string.Format("{0} döşendi [{1},{2}] (-{3:F0} EcoTL).", yolAdi, satir + 1, sutun + 1, maliyet);
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        public bool YolBirimDoseSessiz(int satir, int sutun, bool ciftSeritMi, out double harcananMaliyet, out bool butceYetersiz)
+        {
+            harcananMaliyet = 0;
+            butceYetersiz = false;
+
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return false;
+            if (harita[satir, sutun] != null)
+                return false;
+
+            AraziTipi mevcut = araziHaritasi[satir, sutun];
+            AraziTipi hedefTip = ciftSeritMi ? AraziTipi.CiftSeritliYol : AraziTipi.TekSeritliYol;
+
+            if (mevcut == hedefTip) return false;
+            if (mevcut == AraziTipi.CiftSeritliYol && !ciftSeritMi) return false;
+
+            double maliyet = ciftSeritMi ? Sabitler.CIFT_SERIT_YOL_MALIYETI : Sabitler.TEK_SERIT_YOL_MALIYETI;
+            if (mevcut == AraziTipi.TekSeritliYol && ciftSeritMi)
+            {
+                maliyet = Sabitler.CIFT_SERIT_YOL_MALIYETI - Sabitler.TEK_SERIT_YOL_MALIYETI;
+            }
+
+            if (!hazine.ParaCek(maliyet))
+            {
+                butceYetersiz = true;
+                return false;
+            }
+
+            araziHaritasi[satir, sutun] = hedefTip;
+            yikintiSayac[satir, sutun] = 0;
+            harcananMaliyet = maliyet;
+            return true;
+        }
+
+        public string YolKaldir(int satir, int sutun)
+        {
+            if (!YolVarMi(satir, sutun)) return "Bu parselde yol yok.";
+
+            AraziTipi tip = araziHaritasi[satir, sutun];
+            double iade = (tip == AraziTipi.CiftSeritliYol)
+                ? Sabitler.CIFT_SERIT_YOL_MALIYETI
+                : Sabitler.TEK_SERIT_YOL_MALIYETI;
+            string yolAdi = (tip == AraziTipi.CiftSeritliYol) ? "Çift Şeritli Bulvar" : "Tek Şeritli Yol";
+
+            araziHaritasi[satir, sutun] = AraziTipi.YikilmisBinaTopragi;
+            yikintiSayac[satir, sutun] = IKI_DAKIKA_TICK;
+            hazine.ParaYatir(iade);
+            string mesaj = string.Format("[YOL SİLİNDİ] {0} kaldırıldı; toprak zemin kaldı [{1},{2}] (+{3:N0} EcoTL tam iade).",
+                yolAdi, satir + 1, sutun + 1, iade);
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        public bool InsaatlariGuncelle(double artisYuzdesi, out bool tamamlananOldu)
+        {
+            bool aktifInsaatVar = false;
+            tamamlananOldu = false;
+
+            for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
+            {
+                for (int c = 0; c < Sabitler.HARITA_SUTUN; c++)
+                {
+                    Yapi y = harita[r, c];
+                    if (y != null && y.InsaatHalindeMi)
+                    {
+                        aktifInsaatVar = true;
+                        if (y.InsaatIlerlet(artisYuzdesi))
+                        {
+                            tamamlananOldu = true;
+                            GunlugeYaz(string.Format("[İNŞAAT TAMAMLANDI] {0} ({1}) hizmete açıldı!", y.Ad, y.Kod));
+                        }
+                    }
+                }
+            }
+
+            if (tamamlananOldu)
+            {
+                MetrikleriGuncelle(false);
+                MisyonlariKontrolEt();
+            }
+
+            return aktifInsaatVar || tamamlananOldu;
+        }
+
+        public double SebekeYukseltmeMaliyetiHesapla()
+        {
+            return 750.0 * SebekeSeviyesi;
+        }
+
+        public string SebekeKapasitesiYukselt()
+        {
+            if (SebekeSeviyesi >= 6)
+            {
+                return "Şehir elektrik ve su şebekesi maksimum kapasitede (Sv.6)!";
+            }
+
+            double maliyet = SebekeYukseltmeMaliyetiHesapla();
+            if (!hazine.ParaCek(maliyet))
+            {
+                return string.Format("Şebeke yükseltmesi için {0:F0} EcoTL gereklidir!", maliyet);
+            }
+
+            SebekeSeviyesi++;
+            string mesaj = string.Format("Şehir Güneş-Elektrik ve Su Şebekesi Seviye {0} oldu! (-{1:F0} EcoTL)", SebekeSeviyesi, maliyet);
+            GunlugeYaz("[ŞEBEKE] " + mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        public Yapi HaritaHucresiGetir(int satir, int sutun)
+        {
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+            {
+                return null;
+            }
+            return harita[satir, sutun];
+        }
+
+        public List<Yapi> TumYapilariGetir()
+        {
+            List<Yapi> liste = new List<Yapi>();
+            for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
+            {
+                for (int c = 0; c < Sabitler.HARITA_SUTUN; c++)
+                {
+                    if (harita[r, c] != null)
+                    {
+                        liste.Add(harita[r, c]);
+                    }
+                }
+            }
+            return liste;
+        }
+
+        public string YapiInsaEt(Yapi yeniYapi)
+        {
+            return YapiInsaEt(yeniYapi, false);
+        }
+
+        public string YapiInsaEt(Yapi yeniYapi, bool anindaTamamla)
+        {
+            if (yeniYapi == null) return "Geçersiz yapı.";
+            if (harita[yeniYapi.Satir, yeniYapi.Sutun] != null)
+            {
+                yeniYapi.YikimKaydet();
+                return "Bu parsel zaten dolu!";
+            }
+
+            if (!hazine.ParaCek(yeniYapi.InsaMaliyeti))
+            {
+                yeniYapi.YikimKaydet();
+                return string.Format("Yetersiz bütçe! Gerekli: {0:F0} EcoTL", yeniYapi.InsaMaliyeti);
+            }
+
+            araziHaritasi[yeniYapi.Satir, yeniYapi.Sutun] = AraziTipi.DogalYesilAlan;
+            yikintiSayac[yeniYapi.Satir, yeniYapi.Sutun] = 0;
+            if (!anindaTamamla)
+            {
+                yeniYapi.InsaatSureciniBaslat();
+            }
+
+            harita[yeniYapi.Satir, yeniYapi.Sutun] = yeniYapi;
+            BinaIcinGorevAraciKaydet(yeniYapi);
+
+            string mesaj = anindaTamamla
+                ? string.Format("Kuruldu: {0} ({1}) [{2},{3}]", yeniYapi.Ad, yeniYapi.Kod, yeniYapi.Satir + 1, yeniYapi.Sutun + 1)
+                : string.Format("[ŞANTİYE BAŞLADI] {0} ({1}) [{2},{3}] inşa ediliyor... (-{4:F0} EcoTL)",
+                    yeniYapi.Ad, yeniYapi.Kod, yeniYapi.Satir + 1, yeniYapi.Sutun + 1, yeniYapi.InsaMaliyeti);
+
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            if (anindaTamamla) MisyonlariKontrolEt();
+            return mesaj;
+        }
+
+        public string YapiYukselt(int satir, int sutun)
+        {
+            Yapi y = HaritaHucresiGetir(satir, sutun);
+            if (y == null) return "Seçili parsel boş.";
+            if (y.InsaatHalindeMi) return "İnşaatı devam eden yapı henüz yükseltilemez!";
+            if (y.YanginVarMi) return "Yanan bina yangın söndürülmeden yükseltilemez!";
+            if (y.Seviye >= Sabitler.MAKS_SEVIYE) return "Bu yapı zaten maksimum seviyede (Sv.3)!";
+
+            double maliyet = y.YukseltmeMaliyetiHesapla();
+            if (!hazine.ParaCek(maliyet))
+            {
+                return string.Format("Yükseltme için yetersiz bütçe! Gerekli: {0:F0} EcoTL", maliyet);
+            }
+
+            y.SeviyeAtla();
+            string mesaj = string.Format("{0} ({1}) Seviye {2} oldu! (-{3:F0} EcoTL)", y.Ad, y.Kod, y.Seviye, maliyet);
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        public string YapiOnar(int satir, int sutun)
+        {
+            Yapi y = HaritaHucresiGetir(satir, sutun);
+            if (y == null) return "Seçili parsel boş.";
+            if (y.InsaatHalindeMi) return "Yapı henüz inşa aşamasında.";
+            if (y.Dayaniklilik >= Sabitler.MAKS_DAYANIKLILIK) return "Yapı zaten tam sağlam (%100).";
+
+            double maliyet = (Sabitler.MAKS_DAYANIKLILIK - y.Dayaniklilik) * 4.0;
+            if (!hazine.ParaCek(maliyet))
+            {
+                return string.Format("Onarım için yetersiz bütçe! Gerekli: {0:F0} EcoTL", maliyet);
+            }
+
+            y.Onar(Sabitler.MAKS_DAYANIKLILIK);
+            string mesaj = string.Format("{0} ({1}) tamamen onarıldı (-{2:F0} EcoTL).", y.Ad, y.Kod, maliyet);
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        public string YapiYik(int satir, int sutun)
+        {
+            Yapi y = HaritaHucresiGetir(satir, sutun);
+            if (y == null)
+            {
+                if (YolVarMi(satir, sutun))
+                {
+                    return YolKaldir(satir, sutun);
+                }
+                return "Seçili parselde yıkılacak yapı yok.";
+            }
+
+            BinaGorevAraciniSil(y);
+            double iade = y.InsaMaliyeti;
+            hazine.ParaYatir(iade);
+            y.YikimKaydet();
+            harita[satir, sutun] = null;
+            araziHaritasi[satir, sutun] = AraziTipi.YikilmisBinaTopragi;
+            yikintiSayac[satir, sutun] = IKI_DAKIKA_TICK;
+
+            string mesaj = string.Format("[YIKIM] {0} ({1}) yıkıldı; parselde toprak/enkaz alanı kaldı (+{2:N0} EcoTL tam iade).", y.Ad, y.Kod, iade);
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        public string YapiOzelEylem(int satir, int sutun)
+        {
+            Yapi y = HaritaHucresiGetir(satir, sutun);
+            if (y == null) return "Özel eylem için bir yapı seçin.";
+            if (y.InsaatHalindeMi) return "İnşaat tamamlanmadan özel eylem çalıştırılamaz.";
+
+            double maliyet = 120.0;
+            if (!hazine.ParaCek(maliyet))
+            {
+                return "Özel eylem için 120 EcoTL gereklidir.";
+            }
+
+            string sonuc = y.OzelEylemCalistir();
+            if (y is PolisMerkezi)
+            {
+                TekPolisMerkeziDevriyeCikar((PolisMerkezi)y);
+            }
+            GunlugeYaz("[ÖZEL EYLEM] " + sonuc);
+            MetrikleriGuncelle(false);
+            return sonuc;
+        }
+
+        public string FiloAraciEkle(SehirTasiti arac)
+        {
+            if (arac == null) return "Geçersiz araç.";
+            if (!hazine.ParaCek(arac.AlimMaliyeti))
+            {
+                return string.Format("Araç alımı için yetersiz bütçe ({0:F0} EcoTL).", arac.AlimMaliyeti);
+            }
+
+            filo.Add(arac);
+            string mesaj = string.Format("Filoya eklendi: {0} ({1}) (-{2:F0} EcoTL)", arac.Marka, arac.TurAdi, arac.AlimMaliyeti);
+            GunlugeYaz(mesaj);
+            MetrikleriGuncelle(false);
+            return mesaj;
+        }
+
+        public bool HazineyeYatir(double miktar)
+        {
+            bool ok = hazine.ParaYatir(miktar);
+            if (ok) MetrikleriGuncelle(false);
+            return ok;
+        }
+
+        public bool HazinedenCek(double miktar)
+        {
+            bool ok = hazine.ParaCek(miktar);
+            if (ok) MetrikleriGuncelle(false);
+            return ok;
+        }
+
+        public double HazinedenZorunluKes(double miktar)
+        {
+            double kesilen = hazine.ZorunluKesintiUygula(miktar);
+            MetrikleriGuncelle(false);
+            return kesilen;
+        }
+
+        public void MutlulukDegistir(double fark)
+        {
+            Mutluluk += fark;
+            if (Mutluluk < 0) Mutluluk = 0;
+            if (Mutluluk > 100) Mutluluk = 100;
+        }
+
+        public string TurIlerlet()
+        {
+            Tur++;
+            baskan.GorevTuru = Tur;
+
+            MevcutMevsim = (Mevsim)(((Tur - 1) / 4) % 4);
+            MevcutHava = (HavaDurumu)rnd.Next(0, 5);
+            SonrakiGunZamaninaGec();
+
+            double turGelir = 0;
+            double turBakim = 0;
+            double turKarbonFarki = 0;
+            double turMutluluk = 0;
+
+            List<Yapi> yapilar = TumYapilariGetir();
+            foreach (Yapi y in yapilar)
+            {
+                if (y.InsaatHalindeMi) continue;
+                if (!YapiYolaBagliMi(y)) continue; // Yola bağlı olmayan binalar çalışmaz!
+                turGelir += y.GelirHesapla();
+                turBakim += y.BakimMaliyeti;
+                turKarbonFarki += y.KarbonEtkisiHesapla(MevcutHava);
+                turMutluluk += y.MutlulukEtkisiHesapla();
+            }
+
+            foreach (SehirTasiti arac in filo)
+            {
+                turKarbonFarki -= arac.KarbonAzaltimi;
+                turMutluluk += arac.MutlulukKatkisi;
+            }
+
+            double netKazanc = turGelir - turBakim;
+            if (netKazanc >= 0) hazine.ParaYatir(netKazanc);
+            else hazine.ZorunluKesintiUygula(-netKazanc);
+
+            if (Tur % 2 == 0 && yapilar.Count > 0)
+            {
+                faturaSistemi.FaturaEkle("elektrik", 45 + yapilar.Count * 8);
+                faturaSistemi.FaturaEkle("su", 30 + yapilar.Count * 5);
+            }
+
+            KarbonAyakIzi += (turKarbonFarki * 0.25);
+            if (KarbonAyakIzi < 0) KarbonAyakIzi = 0;
+            if (KarbonAyakIzi > 100) KarbonAyakIzi = 100;
+
+            MetrikleriGuncelle(false);
+
+            Mutluluk += (turMutluluk * 0.15) - (KarbonAyakIzi > 60 ? 3.5 : 0.0);
+            if (EnerjiDengesi < 0) Mutluluk -= 3.5;
+            if (SuDengesi < 0) Mutluluk -= 3.5;
+            if (Mutluluk < 0) Mutluluk = 0;
+            if (Mutluluk > 100) Mutluluk = 100;
+
+            StringBuilder ozet = new StringBuilder();
+            ozet.AppendFormat("Tur {0} ({1} / {2}) — Net Bütçe: {3:+0;-0;0} EcoTL",
+                Tur, MevcutMevsim, MevcutHava, netKazanc);
+            GunlugeYaz(ozet.ToString());
+
+            double olayIhtimali = (Zorluk == OyunZorlugu.Zor) ? 0.58 : (Zorluk == OyunZorlugu.Normal ? 0.45 : 0.32);
+            if (rnd.NextDouble() <= olayIhtimali && yapilar.Count > 0)
+            {
+                string olayMesaji = RastgeleOlayTetikle();
+                ozet.Append(" | " + olayMesaji);
+            }
+
+            MetrikleriGuncelle(true);
+            MisyonlariKontrolEt();
+            return ozet.ToString();
+        }
+
+        public string RastgeleOlayTetikle()
+        {
+            SehirOlayi[] olayHavuzu = new SehirOlayi[]
+            {
+                new YanginOlayi(),
+                new HirsizlikOlayi(),
+                new TerorSabotajOlayi(),
+                new FirtinaOlayi(),
+                new EkoHibeOlayi()
+            };
+
+            SehirOlayi secilen = olayHavuzu[rnd.Next(0, olayHavuzu.Length)];
+            string sonuc = secilen.Uygula(this, rnd);
+            if (!(secilen is YanginOlayi))
+            {
+                GunlugeYaz(sonuc);
+            }
+            MetrikleriGuncelle(false);
+            return sonuc;
+        }
+
+        public string BelirliOlayTetikle(SehirOlayi olay)
+        {
+            string sonuc = olay.Uygula(this, rnd);
+            if (!(olay is YanginOlayi))
+            {
+                GunlugeYaz(sonuc);
+            }
+            MetrikleriGuncelle(false);
+            return sonuc;
+        }
+
+        public double PolisEngellemeOraniHesapla()
+        {
+            double toplam = 0;
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                if (y is PolisMerkezi && !y.InsaatHalindeMi)
+                {
+                    PolisMerkezi p = (PolisMerkezi)y;
+                    toplam += p.EngellemeOraniHesapla();
+                }
+            }
+            foreach (SehirTasiti t in filo)
+            {
+                if (t is OtonomGuvenlikDronu) toplam += 0.08;
+            }
+            return toplam > 0.95 ? 0.95 : toplam;
+        }
+
+        public double AskeriEngellemeOraniHesapla(int hedefSatir, int hedefSutun)
+        {
+            double toplam = 0;
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                if (y is AskeriKomutanlik && !y.InsaatHalindeMi)
+                {
+                    AskeriKomutanlik a = (AskeriKomutanlik)y;
+                    int mesafe = Math.Abs(a.Satir - hedefSatir) + Math.Abs(a.Sutun - hedefSutun);
+                    double katsayi = (mesafe <= a.KorumaYaricapi) ? 1.0 : 0.65;
+                    toplam += a.EngellemeOraniHesapla() * katsayi;
+                }
+            }
+            foreach (SehirTasiti t in filo)
+            {
+                if (t is OtonomGuvenlikDronu) toplam += 0.06;
+            }
+            return toplam > 0.96 ? 0.96 : toplam;
+        }
+
+        public Yapi RastgeleYapiSec(Random r)
+        {
+            List<Yapi> liste = new List<Yapi>();
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                if (!y.InsaatHalindeMi) liste.Add(y);
+            }
+            if (liste.Count == 0) return null;
+            return liste[r.Next(0, liste.Count)];
+        }
+
+        public Yapi RastgeleKritikYapiSec(Random r)
+        {
+            List<Yapi> kritikler = new List<Yapi>();
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                if (!y.InsaatHalindeMi &&
+                    (y.Kategori == BinaKategorisi.Konut || y.Kategori == BinaKategorisi.Hizmet || y.Kategori == BinaKategorisi.Sanayi))
+                {
+                    kritikler.Add(y);
+                }
+            }
+            if (kritikler.Count == 0) return RastgeleYapiSec(r);
+            return kritikler[r.Next(0, kritikler.Count)];
+        }
+
+        public void MetrikleriGuncelle(bool gecmiseKaydet)
+        {
+            double yagisSuCarpani = 1.0;
+            switch (MevcutHava)
+            {
+                case HavaDurumu.Gunesli:
+                    GunesVerimiYuzde = 95; RuzgarVerimiYuzde = 48; yagisSuCarpani = 0.95; break;
+                case HavaDurumu.Ruzgarli:
+                    GunesVerimiYuzde = 68; RuzgarVerimiYuzde = 94; yagisSuCarpani = 1.00; break;
+                case HavaDurumu.Yagmurlu:
+                    GunesVerimiYuzde = 42; RuzgarVerimiYuzde = 62; yagisSuCarpani = 1.32; break;
+                case HavaDurumu.Sisli:
+                    GunesVerimiYuzde = 36; RuzgarVerimiYuzde = 34; yagisSuCarpani = 1.05; break;
+                case HavaDurumu.Firtinali:
+                    GunesVerimiYuzde = 28; RuzgarVerimiYuzde = 88; yagisSuCarpani = 1.22; break;
+            }
+
+            double dogalEnerjiVerimi = (GunesVerimiYuzde * 0.60 + RuzgarVerimiYuzde * 0.40) / 100.0;
+            double sebekeElektrikUretimi = (68.0 * SebekeSeviyesi) * (0.55 + dogalEnerjiVerimi * 0.65);
+            double sebekeSuArzi = (58.0 * SebekeSeviyesi) * yagisSuCarpani;
+
+            double binaElektrikEtkisi = 0;
+            double binaSuEtkisi = 0;
+            int nufus = 0;
+            int guvenlikGucu = 25;
+            int baglantisizSayisi = 0;
+
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                if (!y.InsaatHalindeMi && !YapiYolaBagliMi(y))
+                {
+                    baglantisizSayisi++;
+                    continue; // Yola bağlı olmayan binalar hizmet/nüfus/enerji döngüsüne girmez
+                }
+                binaElektrikEtkisi += y.EnerjiDengesiHesapla(MevcutHava);
+                binaSuEtkisi += y.SuDengesiHesapla(MevcutHava);
+                nufus += y.NufusKapasitesiHesapla();
+                if (y is IGuvenlikSaglayici && !y.InsaatHalindeMi)
+                {
+                    IGuvenlikSaglayici g = (IGuvenlikSaglayici)y;
+                    guvenlikGucu += g.GuvenlikGucu;
+                }
+            }
+
+            foreach (SehirTasiti t in filo)
+            {
+                guvenlikGucu += t.GuvenlikKatkisi;
+            }
+
+            EnerjiDengesi = sebekeElektrikUretimi + binaElektrikEtkisi;
+            SuDengesi = sebekeSuArzi + binaSuEtkisi;
+            Nufus = nufus;
+            GuvenlikPuani = guvenlikGucu > 100 ? 100 : guvenlikGucu;
+
+            double tuketilenElektrik = -binaElektrikEtkisi;
+            if (tuketilenElektrik < 0) tuketilenElektrik = 0;
+            int elYuzde = sebekeElektrikUretimi > 0
+                ? (int)Math.Round(((sebekeElektrikUretimi - tuketilenElektrik * 0.70) / sebekeElektrikUretimi) * 100.0)
+                : 0;
+            if (elYuzde < 5) elYuzde = 5;
+            if (elYuzde > 100) elYuzde = 100;
+            if (EnerjiDengesi < 0) elYuzde = Math.Max(8, 35 + (int)EnerjiDengesi);
+            if (elYuzde < 5) elYuzde = 5;
+            ElektrikDolulukYuzde = elYuzde;
+
+            double tuketilenSu = -binaSuEtkisi;
+            if (tuketilenSu < 0) tuketilenSu = 0;
+            int suYuzde = sebekeSuArzi > 0
+                ? (int)Math.Round(((sebekeSuArzi - tuketilenSu * 0.70) / sebekeSuArzi) * 100.0)
+                : 0;
+            if (suYuzde < 5) suYuzde = 5;
+            if (suYuzde > 100) suYuzde = 100;
+            if (SuDengesi < 0) suYuzde = Math.Max(8, 35 + (int)SuDengesi);
+            if (suYuzde < 5) suYuzde = 5;
+            SuDolulukYuzde = suYuzde;
+
+            if (EnerjiDengesi < 0 && SuDengesi < 0)
+            {
+                KaynakUyariSeviyesi = 2;
+                AnlikKaynakBildirimi = "KRİTİK KESİNTİ: Elektrik ve Su tüketimi şebekeyi aştı! Sağ üstten Şebekeyi Güçlendirin.";
+            }
+            else if (EnerjiDengesi < 0)
+            {
+                KaynakUyariSeviyesi = 2;
+                AnlikKaynakBildirimi = "ELEKTRİK UYARISI: Binaların elektrik ihtiyacı fazla! Şebekeyi yükseltin veya akıllı sayaç açın.";
+            }
+            else if (SuDengesi < 0)
+            {
+                KaynakUyariSeviyesi = 2;
+                AnlikKaynakBildirimi = "SU UYARISI: Baraj rezervi yetersiz! Şebeke kapasitesini artırın.";
+            }
+            else if (baglantisizSayisi > 0)
+            {
+                KaynakUyariSeviyesi = 1;
+                AnlikKaynakBildirimi = string.Format("YOL UYARISI: {0} binanın yol bağlantısı yok! Yanına yol döşeyin.", baglantisizSayisi);
+            }
+            else if (GunesVerimiYuzde < 45)
+            {
+                KaynakUyariSeviyesi = 1;
+                AnlikKaynakBildirimi = "BİLDİRİM: Bulutlu/sisli hava nedeniyle güneş verimi düşük, şebeke yedekten besleniyor.";
+            }
+            else
+            {
+                KaynakUyariSeviyesi = 0;
+                AnlikKaynakBildirimi = "ŞEBEKE STABİL: Güneş, elektrik ve su akışı 20x20 adadaki tüm binalar için dengeli.";
+            }
+
+            BelediyeBaskani.SehirEkoEndeksi endeks = EkoEndeksOlustur();
+            double skor = endeks.GetEndeksPuani();
+
+            if (skor >= Sabitler.NOT_A_SINIRI) MevcutNot = SehirNotu.A;
+            else if (skor >= Sabitler.NOT_B_SINIRI) MevcutNot = SehirNotu.B;
+            else if (skor >= Sabitler.NOT_C_SINIRI) MevcutNot = SehirNotu.C;
+            else MevcutNot = SehirNotu.F;
+
+            if (gecmiseKaydet)
+            {
+                GecmisDizisineEkle(Butce, KarbonAyakIzi, Mutluluk, GuvenlikPuani);
+            }
+        }
+
+        public BelediyeBaskani.SehirEkoEndeksi EkoEndeksOlustur()
+        {
+            BelediyeBaskani.SehirEkoEndeksi endeks = new BelediyeBaskani.SehirEkoEndeksi();
+            double yesilTemel = 100.0 - KarbonAyakIzi;
+            if (EnerjiDengesi >= 0) yesilTemel += 8.0;
+            if (SuDengesi >= 0) yesilTemel += 7.0;
+            if (yesilTemel > 100) yesilTemel = 100;
+            if (yesilTemel < 0) yesilTemel = 0;
+
+            endeks.YesilSkor = yesilTemel;
+            endeks.MutlulukSkor = Mutluluk;
+            endeks.GuvenlikSkor = GuvenlikPuani;
+            endeks.KarbonCezasi = KarbonAyakIzi * 0.4;
+            return endeks;
+        }
+
+        private void GecmisDizisineEkle(double butce, double karbon, double mutluluk, double guvenlik)
+        {
+            if (gecmisSayisi < Sabitler.GECMIS_UZUNLUGU)
+            {
+                butceGecmisi[gecmisSayisi] = butce;
+                karbonGecmisi[gecmisSayisi] = karbon;
+                mutlulukGecmisi[gecmisSayisi] = mutluluk;
+                guvenlikGecmisi[gecmisSayisi] = guvenlik;
+                gecmisSayisi++;
+            }
+            else
+            {
+                for (int i = 0; i < Sabitler.GECMIS_UZUNLUGU - 1; i++)
+                {
+                    butceGecmisi[i] = butceGecmisi[i + 1];
+                    karbonGecmisi[i] = karbonGecmisi[i + 1];
+                    mutlulukGecmisi[i] = mutlulukGecmisi[i + 1];
+                    guvenlikGecmisi[i] = guvenlikGecmisi[i + 1];
+                }
+                int son = Sabitler.GECMIS_UZUNLUGU - 1;
+                butceGecmisi[son] = butce;
+                karbonGecmisi[son] = karbon;
+                mutlulukGecmisi[son] = mutluluk;
+                guvenlikGecmisi[son] = guvenlik;
+            }
+        }
+
+        public int EnBuyukYesilKoridorBul()
+        {
+            bool[,] ziyaret = new bool[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
+            int enBuyuk = 0;
+
+            for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
+            {
+                for (int c = 0; c < Sabitler.HARITA_SUTUN; c++)
+                {
+                    if (!ziyaret[r, c] && harita[r, c] is SehirParki && !harita[r, c].InsaatHalindeMi)
+                    {
+                        int boyut = YesilKoridorSayRekursif(r, c, ziyaret);
+                        if (boyut > enBuyuk) enBuyuk = boyut;
+                    }
+                }
+            }
+            return enBuyuk;
+        }
+
+        private int YesilKoridorSayRekursif(int r, int c, bool[,] ziyaret)
+        {
+            if (r < 0 || r >= Sabitler.HARITA_SATIR || c < 0 || c >= Sabitler.HARITA_SUTUN) return 0;
+            if (ziyaret[r, c]) return 0;
+            if (!(harita[r, c] is SehirParki) || harita[r, c].InsaatHalindeMi) return 0;
+
+            ziyaret[r, c] = true;
+            return 1
+                + YesilKoridorSayRekursif(r - 1, c, ziyaret)
+                + YesilKoridorSayRekursif(r + 1, c, ziyaret)
+                + YesilKoridorSayRekursif(r, c - 1, ziyaret)
+                + YesilKoridorSayRekursif(r, c + 1, ziyaret);
+        }
+
+        public double KarbonEmilimProjeksiyonuRekursif(int yil, double mevcutYillikEmilim)
+        {
+            if (yil <= 0) return 0;
+            return mevcutYillikEmilim + KarbonEmilimProjeksiyonuRekursif(yil - 1, mevcutYillikEmilim * 1.08);
+        }
+
+        public static double EnYuksekBul(double[] dizi, int adet)
+        {
+            if (adet <= 0) return 0;
+            double max = dizi[0];
+            for (int i = 1; i < adet; i++)
+            {
+                if (dizi[i] > max) max = dizi[i];
+            }
+            return max;
+        }
+
+        private void MisyonlariKontrolEt()
+        {
+            bool polisVar = false;
+            bool itfaiyeVar = false;
+            bool askerVar = false;
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                if (y.InsaatHalindeMi) continue;
+                if (y is PolisMerkezi) polisVar = true;
+                if (y is ItfaiyeMerkezi) itfaiyeVar = true;
+                if (y is AskeriKomutanlik) askerVar = true;
+            }
+
+            foreach (Misyon m in misyonlar)
+            {
+                if (m.Tamamlandi) continue;
+
+                bool basarili = false;
+                if (m.Kod == "M1" && EnBuyukYesilKoridorBul() >= 3) basarili = true;
+                else if (m.Kod == "M2" && polisVar && itfaiyeVar && askerVar) basarili = true;
+                else if (m.Kod == "M3" && Nufus >= 220) basarili = true;
+                else if (m.Kod == "M4" && MevcutNot == SehirNotu.A) basarili = true;
+
+                if (basarili && m.Tamamla())
+                {
+                    hazine.ParaYatir(m.OdulEcoTL);
+                    GunlugeYaz(string.Format("[GÖREV TAMAMLANDI!] {0} -> Ödül: +{1:F0} EcoTL!", m.Baslik, m.OdulEcoTL));
+                }
+            }
+        }
+
+        public void GunlugeYaz(string mesaj)
+        {
+            string satir = string.Format("[Tur {0}] {1}", Tur, mesaj);
+            olayGunlugu.Insert(0, satir);
+            if (olayGunlugu.Count > 80)
+            {
+                olayGunlugu.RemoveAt(olayGunlugu.Count - 1);
+            }
+        }
+
+        // =========================================================================
+        // KAYDET / YÜKLE (SYSTEM.IO — .egsave METİN FORMATI)
+        // =========================================================================
+
+        private string YapiTurKoduGetir(Yapi y)
+        {
+            if (y is MustakilEv) return "EV";
+            if (y is EkoApartman) return "APARTMAN";
+            if (y is Gokdelen) return "GOKDELEN";
+            if (y is SaglikVeEgitimMerkezi) return "OKUL";
+            if (y is SehirParki) return "PARK";
+            if (y is GeriDonusumMerkezi) return "DONUSUM";
+            if (y is SanayiTesisi) return "FABRIKA";
+            if (y is PolisMerkezi) return "POLIS";
+            if (y is ItfaiyeMerkezi) return "ITFAIYE";
+            if (y is AskeriKomutanlik) return "ASKERI";
+            return "";
+        }
+
+        private static Yapi TurKodundanYapiOlustur(string kod, int r, int c)
+        {
+            switch (kod)
+            {
+                case "EV": return new MustakilEv(r, c);
+                case "APARTMAN": return new EkoApartman(r, c);
+                case "GOKDELEN": return new Gokdelen(r, c);
+                case "OKUL": return new SaglikVeEgitimMerkezi(r, c);
+                case "PARK": return new SehirParki(r, c);
+                case "DONUSUM": return new GeriDonusumMerkezi(r, c);
+                case "FABRIKA": return new SanayiTesisi(r, c);
+                case "POLIS": return new PolisMerkezi(r, c);
+                case "ITFAIYE": return new ItfaiyeMerkezi(r, c);
+                case "ASKERI": return new AskeriKomutanlik(r, c);
+                default: return null;
+            }
+        }
+
+        public void OyunuKaydet(string dosyaYolu)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("ECOGUARD_SAVE_V1");
+            sb.AppendLine(string.Format("BASKAN|{0}|{1}", baskan.KullaniciAdi.Replace("|", " "), baskan.SehirAdi.Replace("|", " ")));
+            sb.AppendLine(string.Format("DURUM|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}",
+                Tur,
+                (int)Zorluk,
+                (int)MevcutMevsim,
+                (int)MevcutHava,
+                (int)MevcutGunZamani,
+                SebekeSeviyesi,
+                Butce.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                KarbonAyakIzi.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Mutluluk.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+            for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
+            {
+                for (int c = 0; c < Sabitler.HARITA_SUTUN; c++)
+                {
+                    if (araziHaritasi[r, c] != AraziTipi.DogalYesilAlan)
+                    {
+                        sb.AppendLine(string.Format("ARAZI|{0}|{1}|{2}", r, c, (int)araziHaritasi[r, c]));
+                    }
+                }
+            }
+
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                string turKodu = YapiTurKoduGetir(y);
+                if (string.IsNullOrEmpty(turKodu)) continue;
+                sb.AppendLine(string.Format("YAPI|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}",
+                    turKodu,
+                    y.Satir,
+                    y.Sutun,
+                    y.Seviye,
+                    y.Dayaniklilik,
+                    y.InsaatHalindeMi ? 1 : 0,
+                    y.InsaatYuzdesi.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    y.YanginVarMi ? 1 : 0));
+            }
+
+            foreach (SehirTasiti arac in filo)
+            {
+                string aracKodu = (arac is ElektrikliOtobus) ? "OTOBUS"
+                    : (arac is OtonomGuvenlikDronu ? "DRON"
+                    : (arac is HidrojenTramvay ? "TRAMVAY" : "BISIKLET"));
+                sb.AppendLine(string.Format("FILO|{0}|{1}", aracKodu, arac.Marka.Replace("|", " ")));
+            }
+
+            foreach (Misyon m in misyonlar)
+            {
+                sb.AppendLine(string.Format("MISYON|{0}|{1}", m.Kod, m.Tamamlandi ? 1 : 0));
+            }
+
+            File.WriteAllText(dosyaYolu, sb.ToString(), Encoding.UTF8);
+            GunlugeYaz("Oyun kaydedildi: " + Path.GetFileName(dosyaYolu));
+        }
+
+        public static SehirMotoru OyunuYukle(string dosyaYolu)
+        {
+            string[] satirlar = File.ReadAllLines(dosyaYolu, Encoding.UTF8);
+            if (satirlar.Length == 0 || satirlar[0].Trim() != "ECOGUARD_SAVE_V1")
+            {
+                throw new InvalidDataException("Geçersiz veya desteklenmeyen EcoGuard kayıt dosyası.");
+            }
+
+            string kullanici = "Baskan";
+            string sehirAdi = "EcoGuard";
+            OyunZorlugu zorluk = OyunZorlugu.Normal;
+            SehirMotoru motor = null;
+
+            foreach (string hamSatir in satirlar)
+            {
+                if (string.IsNullOrWhiteSpace(hamSatir)) continue;
+                string[] p = hamSatir.Split('|');
+
+                if (p[0] == "BASKAN" && p.Length >= 3)
+                {
+                    kullanici = p[1];
+                    sehirAdi = p[2];
+                }
+                else if (p[0] == "DURUM" && p.Length >= 10)
+                {
+                    zorluk = (OyunZorlugu)int.Parse(p[2]);
+                    motor = new SehirMotoru(kullanici, sehirAdi, zorluk);
+                    motor.Tur = int.Parse(p[1]);
+                    motor.baskan.GorevTuru = motor.Tur;
+                    motor.MevcutMevsim = (Mevsim)int.Parse(p[3]);
+                    motor.MevcutHava = (HavaDurumu)int.Parse(p[4]);
+                    motor.MevcutGunZamani = (GunZamani)int.Parse(p[5]);
+                    motor.SebekeSeviyesi = int.Parse(p[6]);
+                    double kayitButce = double.Parse(p[7], System.Globalization.CultureInfo.InvariantCulture);
+                    motor.hazine = new HazineHesabi(kayitButce);
+                    motor.KarbonAyakIzi = double.Parse(p[8], System.Globalization.CultureInfo.InvariantCulture);
+                    motor.Mutluluk = double.Parse(p[9], System.Globalization.CultureInfo.InvariantCulture);
+                }
+                else if (motor != null && p[0] == "ARAZI" && p.Length >= 4)
+                {
+                    int r = int.Parse(p[1]);
+                    int c = int.Parse(p[2]);
+                    if (r >= 0 && r < Sabitler.HARITA_SATIR && c >= 0 && c < Sabitler.HARITA_SUTUN)
+                    {
+                        AraziTipi yuklenenTip = (AraziTipi)int.Parse(p[3]);
+                        motor.araziHaritasi[r, c] = yuklenenTip;
+                        if (yuklenenTip == AraziTipi.YikilmisBinaTopragi)
+                        {
+                            motor.yikintiSayac[r, c] = IKI_DAKIKA_TICK;
+                        }
+                    }
+                }
+                else if (motor != null && p[0] == "YAPI" && p.Length >= 9)
+                {
+                    string kod = p[1];
+                    int r = int.Parse(p[2]);
+                    int c = int.Parse(p[3]);
+                    int seviye = int.Parse(p[4]);
+                    int dayaniklilik = int.Parse(p[5]);
+                    bool insaatta = p[6] == "1";
+                    double insaatYuzde = double.Parse(p[7], System.Globalization.CultureInfo.InvariantCulture);
+                    bool yangin = p[8] == "1";
+
+                    Yapi y = TurKodundanYapiOlustur(kod, r, c);
+                    if (y != null && r >= 0 && r < Sabitler.HARITA_SATIR && c >= 0 && c < Sabitler.HARITA_SUTUN)
+                    {
+                        for (int s = 1; s < seviye; s++) y.SeviyeAtla();
+                        if (dayaniklilik < Sabitler.MAKS_DAYANIKLILIK) y.HasarAl(Sabitler.MAKS_DAYANIKLILIK - dayaniklilik);
+                        if (insaatta)
+                        {
+                            y.InsaatSureciniBaslat();
+                            y.InsaatIlerlet(Math.Max(0, insaatYuzde - 2.0));
+                        }
+                        else if (yangin)
+                        {
+                            y.YanginBaslat();
+                        }
+
+                        motor.harita[r, c] = y;
+                        motor.BinaIcinGorevAraciKaydet(y);
+                    }
+                }
+                else if (motor != null && p[0] == "FILO" && p.Length >= 3)
+                {
+                    string aKod = p[1];
+                    string marka = p[2];
+                    if (aKod == "OTOBUS") motor.filo.Add(new ElektrikliOtobus(marka));
+                    else if (aKod == "DRON") motor.filo.Add(new OtonomGuvenlikDronu(marka));
+                    else if (aKod == "TRAMVAY") motor.filo.Add(new HidrojenTramvay(marka));
+                    else motor.filo.Add(new BisikletPaylasim(marka));
+                }
+                else if (motor != null && p[0] == "MISYON" && p.Length >= 3)
+                {
+                    if (p[2] == "1")
+                    {
+                        foreach (Misyon m in motor.misyonlar)
+                        {
+                            if (m.Kod == p[1]) m.Tamamla();
+                        }
+                    }
+                }
+            }
+
+            if (motor == null)
+            {
+                throw new InvalidDataException("Kayıt dosyasında şehir durumu bulunamadı.");
+            }
+
+            motor.GunlugeYaz("Kayıtlı şehir başarıyla yüklendi: " + Path.GetFileName(dosyaYolu));
+            motor.MetrikleriGuncelle(true);
+            return motor;
+        }
+
+        public void RaporuDosyayaYaz(string dosyaYolu)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("=== METROPOLY 20x20 3D ŞEHİR ANALİZ RAPORU ===");
+            sb.AppendLine(baskan.TamKarneOzetiGetir(EkoEndeksOlustur()));
+            sb.AppendLine(Yapi.GenelIstatistikOzeti());
+            sb.AppendLine(string.Format("Bütçe: {0:N0} EcoTL | Nüfus: {1} | Şebeke Sv.{2} | Güneş: %{3} | Elektrik: %{4} | Su: %{5}",
+                Butce, Nufus, SebekeSeviyesi, GunesVerimiYuzde, ElektrikDolulukYuzde, SuDolulukYuzde));
+            sb.AppendLine(string.Format("Karbon: {0:F1} | Mutluluk: %{1:F1} | Güvenlik: %{2:F0} | Eko-Notu: {3}",
+                KarbonAyakIzi, Mutluluk, GuvenlikPuani, MevcutNot));
+            sb.AppendLine(string.Format("En Büyük Yeşil Koridor (Rekürsif): {0} bitişik park", EnBuyukYesilKoridorBul()));
+            sb.AppendLine(string.Format("Engellenen Saldırılar: {0} | Gerçekleşen Saldırılar: {1}",
+                SehirOlayi.ToplamEngellenenSaldiri, SehirOlayi.ToplamGerceklesenSaldiri));
+            sb.AppendLine("\r\n--- AKTİF BİNALAR ---");
+            foreach (Yapi y in TumYapilariGetir())
+            {
+                sb.AppendLine("- " + y.BilgiOzetiGetir());
+            }
+            File.WriteAllText(dosyaYolu, sb.ToString(), Encoding.UTF8);
+        }
+    }
+}
