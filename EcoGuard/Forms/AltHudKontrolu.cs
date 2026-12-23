@@ -1239,8 +1239,9 @@ namespace EcoGuard.Forms
             else if (rectKaynakBarlari.Contains(e.Location) && motor != null)
             {
                 yeniHover = "KAYNAKLAR";
-                yeniTip = string.Format("Güneş: %{0} | Elektrik: %{1} ({2:+0;-0;0}kW) | Su: %{3} ({4:+0;-0;0}m³) | Güvenlik: %{5:F0} | Karbon: {6:F0}/100",
-                    motor.GunesVerimiYuzde, motor.ElektrikDolulukYuzde, motor.EnerjiDengesi,
+                yeniTip = string.Format("Güneş: %{0} | Rüzgar: %{1} (Türbin: +{2:0}kW, {3} adet) | Elektrik: %{4} ({5:+0;-0;0}kW) | Su: %{6} ({7:+0;-0;0}m³) | Güvenlik: %{8:F0} | Karbon: {9:F0}/100",
+                    motor.GunesVerimiYuzde, motor.RuzgarVerimiYuzde, motor.ToplamTurbinUretimiKw, motor.TurbinSayisi,
+                    motor.ElektrikDolulukYuzde, motor.EnerjiDengesi,
                     motor.SuDolulukYuzde, motor.SuDengesi, motor.GuvenlikPuani, motor.KarbonAyakIzi);
             }
             else if (rectTarihKapsul.Contains(e.Location) && motor != null)

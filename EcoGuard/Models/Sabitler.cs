@@ -6,8 +6,8 @@ namespace EcoGuard.Models
     public static class Sabitler
     {
         public const double PI = 3.14159;
-        public const int HARITA_SATIR = 56;
-        public const int HARITA_SUTUN = 56;
+        public const int HARITA_SATIR = 80;
+        public const int HARITA_SUTUN = 80;
         public const int MAKS_SEVIYE = 3;
         public const int MAKS_DAYANIKLILIK = 100;
         public const int GECMIS_UZUNLUGU = 12;

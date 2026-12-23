@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 
 namespace EcoGuard.Models.Yapilar
@@ -328,6 +329,74 @@ namespace EcoGuard.Models.Yapilar
         public override string OzelEylemCalistir()
         {
             return string.Format("{0}: Pompa basıncı artırıldı; bağlı boru hattı aktif.", Kod);
+        }
+    }
+
+    public class RuzgarTurbini : Yapi
+    {
+        private bool kanatOptimizasyonuAktif;
+        public double YerelRuzgarCarpani { get; private set; }
+        public int YerelRuzgarYuzdesi { get { return (int)Math.Round(YerelRuzgarCarpani * 100.0); } }
+
+        public RuzgarTurbini(int satir, int sutun)
+            : base("Rüzgar Türbini", "TÜRBİN", BinaKategorisi.Hizmet, satir, sutun,
+                  650, 18, 1, Color.FromArgb(14, 165, 233))
+        {
+            BoyutSatir = 1;
+            BoyutSutun = 1;
+            YerelRuzgarCarpani = 0.85;
+            kanatOptimizasyonuAktif = false;
+        }
+
+        public void YerelRuzgarGuncelle(double carpan)
+        {
+            if (carpan < 0.25) carpan = 0.25;
+            if (carpan > 2.8) carpan = 2.8;
+            YerelRuzgarCarpani = carpan;
+        }
+
+        public override double EnerjiDengesiHesapla(HavaDurumu hava)
+        {
+            if (DevreDisiMi) return 0.0;
+            double bazUretim = 28.0 * Seviye;
+            double opt = kanatOptimizasyonuAktif ? 1.22 : 1.0;
+            return Math.Round(bazUretim * YerelRuzgarCarpani * opt * VerimCarpani(), 1);
+        }
+
+        public override double SuDengesiHesapla(HavaDurumu hava)
+        {
+            return 0.0;
+        }
+
+        public override double KarbonEtkisiHesapla(HavaDurumu hava)
+        {
+            return -6.0 * Seviye * YerelRuzgarCarpani * VerimCarpani();
+        }
+
+        public override double GelirHesapla()
+        {
+            return 55.0 * Seviye * Math.Max(0.6, YerelRuzgarCarpani) * VerimCarpani();
+        }
+
+        public override int NufusKapasitesiHesapla()
+        {
+            return 0;
+        }
+
+        public override double MutlulukEtkisiHesapla()
+        {
+            return 2.0;
+        }
+
+        public string KanatOptimizasyonuYap()
+        {
+            kanatOptimizasyonuAktif = true;
+            return string.Format("{0}: Akıllı kanat açısı optimizasyonu aktif edildi (+%22 rüzgar verimi).", Kod);
+        }
+
+        public override string OzelEylemCalistir()
+        {
+            return KanatOptimizasyonuYap();
         }
     }
 }
