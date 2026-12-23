@@ -15,8 +15,10 @@ namespace EcoGuard.Models.Yapilar
 
         public PolisMerkezi(int satir, int sutun)
             : base("Polis Merkezi", "POLİS", BinaKategorisi.Guvenlik, satir, sutun,
-                  950, 55, 4, Color.FromArgb(37, 116, 184))
+                  950, 55, 6, Color.FromArgb(37, 116, 184))
         {
+            BoyutSatir = 2;
+            BoyutSutun = 2;
             devriyeAktif = false;
         }
 
@@ -64,8 +66,10 @@ namespace EcoGuard.Models.Yapilar
 
         public ItfaiyeMerkezi(int satir, int sutun)
             : base("İtfaiye Merkezi", "İTFAİYE", BinaKategorisi.Guvenlik, satir, sutun,
-                  900, 50, 5, Color.FromArgb(185, 56, 41))
+                  900, 50, 7, Color.FromArgb(185, 56, 41))
         {
+            BoyutSatir = 2;
+            BoyutSutun = 2;
             hazirKuvvetAktif = false;
         }
 
@@ -114,8 +118,10 @@ namespace EcoGuard.Models.Yapilar
 
         public AskeriKomutanlik(int satir, int sutun)
             : base("Askeri Komutanlık", "ASKERİ", BinaKategorisi.Guvenlik, satir, sutun,
-                  1600, 95, 5, Color.FromArgb(44, 62, 80))
+                  1600, 95, 8, Color.FromArgb(44, 62, 80))
         {
+            BoyutSatir = 3;
+            BoyutSutun = 3;
             yuksekAlarm = false;
         }
 

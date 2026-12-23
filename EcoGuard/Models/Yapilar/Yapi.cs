@@ -44,7 +44,37 @@ namespace EcoGuard.Models.Yapilar
         public BinaKategorisi Kategori { get; protected set; }
         public int Satir { get; private set; }
         public int Sutun { get; private set; }
+        public int BoyutSatir { get; protected set; }
+        public int BoyutSutun { get; protected set; }
         public double InsaMaliyeti { get; protected set; }
+
+        public bool AnaHucreMi(int r, int c)
+        {
+            return r == Satir && c == Sutun;
+        }
+
+        public string BoyutMetni
+        {
+            get { return string.Format("{0}x{1}", BoyutSatir, BoyutSutun); }
+        }
+
+        public static void TurBoyutuGetir(string turKodu, out int boyutSatir, out int boyutSutun)
+        {
+            switch (turKodu)
+            {
+                case "EV": boyutSatir = 1; boyutSutun = 1; break;
+                case "APARTMAN": boyutSatir = 2; boyutSutun = 1; break;
+                case "PARK": boyutSatir = 2; boyutSutun = 2; break;
+                case "DONUSUM": boyutSatir = 2; boyutSutun = 2; break;
+                case "POLIS": boyutSatir = 2; boyutSutun = 2; break;
+                case "ITFAIYE": boyutSatir = 2; boyutSutun = 2; break;
+                case "GOKDELEN": boyutSatir = 2; boyutSutun = 2; break;
+                case "OKUL": boyutSatir = 3; boyutSutun = 2; break;
+                case "FABRIKA": boyutSatir = 3; boyutSutun = 3; break;
+                case "ASKERI": boyutSatir = 3; boyutSutun = 3; break;
+                default: boyutSatir = 1; boyutSutun = 1; break;
+            }
+        }
         public double BakimMaliyeti { get; protected set; }
         public int EtkiYaricapi { get; protected set; }
         public Color TemaRengi { get; protected set; }
@@ -73,6 +103,8 @@ namespace EcoGuard.Models.Yapilar
             this.Kategori = kategori;
             this.Satir = satir;
             this.Sutun = sutun;
+            this.BoyutSatir = 1;
+            this.BoyutSutun = 1;
             this.InsaMaliyeti = insaMaliyeti;
             this.BakimMaliyeti = bakimMaliyeti;
             this.EtkiYaricapi = etkiYaricapi;

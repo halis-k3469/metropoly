@@ -125,9 +125,9 @@ namespace EcoGuard.Forms
             butonlar.Add(new HudButon { Id = "KAT_YOL", Etiket = "Yollar", Aciklama = "Yol Araçları: Tek Şeritli Yol ve Çift Şeritli Bulvar", VurguRenk = Color.FromArgb(148, 163, 184), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "KAT_KONUT", Etiket = "Konutlar", Aciklama = "Konut Yapıları: Müstakil Ev, Eko Apartman, Gökdelen", VurguRenk = Color.FromArgb(56, 189, 248), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "KAT_ALTYAPI", Etiket = "Enerji & Ekoloji", Aciklama = "Altyapı: Şebeke Güçlendir ve Geri Dönüşüm Merkezi", VurguRenk = Color.FromArgb(250, 204, 21), KategoriMi = true });
-            butonlar.Add(new HudButon { Id = "OKUL", Etiket = "Okul & Sağlık", Aciklama = "Sağlık ve Eğitim Merkezi İnşa Et (1100 EcoTL)", VurguRenk = Color.FromArgb(96, 165, 250), KategoriMi = false });
-            butonlar.Add(new HudButon { Id = "PARK", Etiket = "Park & Doğa", Aciklama = "Sosyal Yaşam Parkı İnşa Et (400 EcoTL)", VurguRenk = Color.FromArgb(74, 222, 128), KategoriMi = false });
-            butonlar.Add(new HudButon { Id = "FABRIKA", Etiket = "Sanayi", Aciklama = "Sanayi Tesisi İnşa Et (1200 EcoTL)", VurguRenk = Color.FromArgb(251, 146, 60), KategoriMi = false });
+            butonlar.Add(new HudButon { Id = "OKUL", Etiket = "Okul & Sağlık (3×2)", Aciklama = "Sağlık ve Eğitim Merkezi İnşa Et (3×2 · 850 EcoTL)", VurguRenk = Color.FromArgb(96, 165, 250), KategoriMi = false });
+            butonlar.Add(new HudButon { Id = "PARK", Etiket = "Park & Doğa (2×2)", Aciklama = "Sosyal Yaşam Parkı İnşa Et (2×2 · 450 EcoTL)", VurguRenk = Color.FromArgb(74, 222, 128), KategoriMi = false });
+            butonlar.Add(new HudButon { Id = "FABRIKA", Etiket = "Sanayi (3×3)", Aciklama = "Üretim Fabrikası İnşa Et (3×3 · 1100 EcoTL)", VurguRenk = Color.FromArgb(251, 146, 60), KategoriMi = false });
             butonlar.Add(new HudButon { Id = "KAT_GUVENLIK", Etiket = "Güvenlik", Aciklama = "Güvenlik & Acil: Polis, İtfaiye, Askeri ve Olay Testi", VurguRenk = Color.FromArgb(248, 113, 113), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "SIL", Etiket = "Yık / Buldozer", Aciklama = "Yık / Kaldır Modu: Bina veya yolu sil (%100 iade)", VurguRenk = Color.FromArgb(239, 68, 68), KategoriMi = false });
 

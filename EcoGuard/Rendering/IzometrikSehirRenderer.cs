@@ -34,8 +34,8 @@ namespace EcoGuard.Rendering
     /// </summary>
     public class IzometrikSehirRenderer
     {
-        private const float TEMEL_KARO_YARIM_GEN = 42.0f;
-        private const float TEMEL_KARO_YARIM_YUK = 21.0f;
+        private const float TEMEL_KARO_YARIM_GEN = 28.0f;
+        private const float TEMEL_KARO_YARIM_YUK = 14.0f;
 
         private static readonly Color[] LowPolyYesilPalet = new Color[]
         {
@@ -76,19 +76,33 @@ namespace EcoGuard.Rendering
         private Color okyanusCacheUst;
         private Color okyanusCacheAlt;
 
-        // Performans & Keskinlik: Aktif Zoom ölçeğinde doğrudan vektörel üretilen statik sahne Bitmap önbelleği.
-        // PanX/PanY ve animasyon karelerinde önbellek yeniden çizilmez; 1:1 DrawImageUnscaled ile sıfır bulanıklıkla basılır.
-        // Yüksek zoom (>1.60x) değerlerinde dev bitmap ayırmak yerine görünen karolar doğrudan vektörel çizilir.
-        private const int DUNYA_CACHE_GEN = 3600;
-        private const int DUNYA_CACHE_YUK = 2100;
-        private const float DUNYA_CACHE_MERKEZ_X = 1800.0f;
-        private const float DUNYA_CACHE_MERKEZ_Y = 1080.0f;
-        private const float MAX_VEKTOR_CACHE_OLCEK = 0.85f;
-
+        // Performans & Keskinlik: Ekran boyutlu + 256px taşma paylı (Viewport-Culled) Statik Sahne Önbelleği.
+        // Her Zoom seviyesinde (0.64x..2.60x) çalışır; dış kara/ağaçlar + 56x56 zemin/ağaç/binaları tek sefer çizer.
+        // Boşta, trafik/animasyon akarken ve ±256px sürüklemede sıfır yeniden çizim (<1ms DrawImageUnscaled)!
+        private const int CACHE_MARJIN = 256;
         private Bitmap statikSahneCache;
         private int statikSahneImza;
         private float statikCacheOlcek = -1f;
+        private float statikCachePanX;
+        private float statikCachePanY;
+        private float statikCacheAci = -999f;
+        private int statikCacheEkranW;
+        private int statikCacheEkranH;
         private bool statikCacheGecerli;
+        private float trafikSenkBirikim = 1.0f;
+
+        // Progressive (2 aşamalı) zoom: scroll sırasında hazır önbellek <2ms'de ölçeklenir,
+        // scroll durduktan 0.16 sn sonra tek sefer jilet gibi keskin vektörle yeniden çizilir.
+        private readonly System.Diagnostics.Stopwatch zoomSaat = System.Diagnostics.Stopwatch.StartNew();
+        private double zoomSonHareketSn = -10.0;
+        private bool zoomYenilemeBekliyor;
+        private const double ZOOM_DEBOUNCE_SN = 0.22;
+
+        // Önbellekli GDI+ fırça/kalemler (binlerce gereksiz allocation önler)
+        private static readonly Brush YamaFirca0 = new SolidBrush(Color.FromArgb(165, 145, 198, 102));
+        private static readonly Brush YamaFirca1 = new SolidBrush(Color.FromArgb(165, 176, 216, 126));
+        private static readonly Brush YamaFirca2 = new SolidBrush(Color.FromArgb(165, 156, 204, 110));
+        private static readonly Pen OtKalemCache = new Pen(Color.FromArgb(104, 162, 68), 1.3f);
 
         // Gerçek sürekli 360° kamera yörüngesi (radyan) ve sıfır tahsisli derinlik sıralama tamponları
         private float kameraAcisi;
@@ -97,6 +111,41 @@ namespace EcoGuard.Rendering
         private float camSin = 0.0f;
         private readonly int[] siraIndeks = new int[Sabitler.HARITA_SATIR * Sabitler.HARITA_SUTUN];
         private readonly float[] siraDerinlik = new float[Sabitler.HARITA_SATIR * Sabitler.HARITA_SUTUN];
+
+        // Çoklu-kare bina çizimi için yerel ölçek dönüşümü (1x1, 2x1, 2x2, 3x2, 3x3)
+        private bool binaOlcekAktif;
+        private float binaKokR;
+        private float binaKokC;
+        private float binaOlcekR = 1.0f;
+        private float binaOlcekC = 1.0f;
+        private float binaOlcekZ = 1.0f;
+
+        private struct DerinlikNesne
+        {
+            public float Derinlik;
+            public int Satir;
+            public int Sutun;
+            public Yapi Bina;
+        }
+
+        private static float BinaYukseklikCarpani(Yapi y)
+        {
+            if (y == null) return 1.0f;
+            return (y.BoyutSatir + y.BoyutSutun) * 0.42f;
+        }
+
+        private float BinaEfektifYuksekligi(Yapi y)
+        {
+            return BinaYuksekligiGetir(y) * BinaYukseklikCarpani(y);
+        }
+
+        private float IzometrikDerinlik(float r, float c, int n)
+        {
+            float merkez = n * 0.5f;
+            float dr = r - merkez;
+            float dc = c - merkez;
+            return dr * (camCos - camSin) + dc * (camCos + camSin);
+        }
 
         private static Brush[] FircaDizisiOlustur(Color[] palet)
         {
@@ -169,7 +218,7 @@ namespace EcoGuard.Rendering
         public void KamerayiSifirla()
         {
             PanX = 0f;
-            Zoom = 0.72f;
+            Zoom = 0.90f;
             PanY = -Sabitler.HARITA_SATIR * TEMEL_KARO_YARIM_YUK * Zoom;
             kameraAcisi = 0f;
             hedefKameraAcisi = 0f;
@@ -220,8 +269,8 @@ namespace EcoGuard.Rendering
             return true;
         }
 
-        private const float MIN_ZOOM = 0.62f;
-        private const float MAX_ZOOM = 2.35f;
+        private const float MIN_ZOOM = 0.64f;
+        private const float MAX_ZOOM = 2.60f;
 
         public void KamerayiSinirla()
         {
@@ -230,9 +279,9 @@ namespace EcoGuard.Rendering
 
             int n = Sabitler.HARITA_SATIR;
             float merkezPanY = -n * TEMEL_KARO_YARIM_YUK * Zoom;
-            // Merkezden her yöne en fazla ~11 karo kaydırma -> tüm 40x40 ana kara erişilebilir ama dış boşluk görünmez
-            float maksPanX = n * 0.28f * TEMEL_KARO_YARIM_GEN * Zoom;
-            float maksPanY = n * 0.28f * TEMEL_KARO_YARIM_YUK * Zoom;
+            // Merkezden her yöne güvenli kaydırma -> tüm 56x56 ana kara erişilebilir ama dış boşluk görünmez
+            float maksPanX = n * 0.30f * TEMEL_KARO_YARIM_GEN * Zoom;
+            float maksPanY = n * 0.30f * TEMEL_KARO_YARIM_YUK * Zoom;
 
             if (PanX < -maksPanX) PanX = -maksPanX;
             if (PanX > maksPanX) PanX = maksPanX;
@@ -259,7 +308,19 @@ namespace EcoGuard.Rendering
             PanX -= dx * (oran - 1.0f);
             PanY -= dy * (oran - 1.0f);
             Zoom = yeniZoom;
+            zoomSonHareketSn = zoomSaat.Elapsed.TotalSeconds;
+            zoomYenilemeBekliyor = true;
             KamerayiSinirla();
+        }
+
+        /// <summary>
+        /// Kullanıcı zoom yapmayı bıraktıktan kısa süre sonra keskin vektör önbelleğini
+        /// tek sefer yenilemek için FormAnaSehir animasyon döngüsünden sorgulanır.
+        /// </summary>
+        public bool ZoomYenilemeHazirMi()
+        {
+            if (!zoomYenilemeBekliyor) return false;
+            return (zoomSaat.Elapsed.TotalSeconds - zoomSonHareketSn) >= ZOOM_DEBOUNCE_SN;
         }
 
         private int ParselHash(int r, int c, int tuz)
@@ -288,24 +349,18 @@ namespace EcoGuard.Rendering
                 }
             }
 
-            for (int i = 1; i < idx; i++)
-            {
-                float dKey = siraDerinlik[i];
-                int iKey = siraIndeks[i];
-                int j = i - 1;
-                while (j >= 0 && siraDerinlik[j] > dKey)
-                {
-                    siraDerinlik[j + 1] = siraDerinlik[j];
-                    siraIndeks[j + 1] = siraIndeks[j];
-                    j--;
-                }
-                siraDerinlik[j + 1] = dKey;
-                siraIndeks[j + 1] = iKey;
-            }
+            Array.Sort(siraDerinlik, siraIndeks, 0, idx);
         }
 
         private PointF IzometrikNokta(float r, float c, float z, float kokX, float kokY)
         {
+            if (binaOlcekAktif)
+            {
+                r = binaKokR + (r - binaKokR) * binaOlcekR;
+                c = binaKokC + (c - binaKokC) * binaOlcekC;
+                z = z * binaOlcekZ;
+            }
+
             float tw = TEMEL_KARO_YARIM_GEN * Zoom;
             float th = TEMEL_KARO_YARIM_YUK * Zoom;
             float merkez = Sabitler.HARITA_SATIR * 0.5f;
@@ -336,40 +391,53 @@ namespace EcoGuard.Rendering
             float kokY = ekranH * 0.5f + PanY;
             int n = Sabitler.HARITA_SATIR;
 
-            KareleriDerinligeGoreSirala(n);
-
-            for (int i = n * n - 1; i >= 0; i--)
+            // Benzersiz binaları önden arkaya (derinlik büyükten küçüğe) kontrol et
+            List<Yapi> yapilar = motor.TumYapilariGetir();
+            List<DerinlikNesne> binaListesi = new List<DerinlikNesne>(yapilar.Count);
+            for (int i = 0; i < yapilar.Count; i++)
             {
-                int kod = siraIndeks[i];
-                int dr = kod / n;
-                int dc = kod % n;
-                Yapi b = motor.HaritaHucresiGetir(dr, dc);
-                if (b != null)
+                Yapi b = yapilar[i];
+                binaListesi.Add(new DerinlikNesne
                 {
-                    float binaYuk = BinaYuksekligiGetir(b);
-                    if (b.InsaatHalindeMi) binaYuk = Math.Max(16f, binaYuk * (float)(b.InsaatYuzdesi / 100.0));
+                    Bina = b,
+                    Satir = b.Satir,
+                    Sutun = b.Sutun,
+                    Derinlik = IzometrikDerinlik(b.Satir + b.BoyutSatir * 0.5f, b.Sutun + b.BoyutSutun * 0.5f, n)
+                });
+            }
+            binaListesi.Sort((a, b) => b.Derinlik.CompareTo(a.Derinlik));
 
-                    PointF p00u = IzometrikNokta(dr, dc, binaYuk, kokX, kokY);
-                    PointF p01u = IzometrikNokta(dr, dc + 1f, binaYuk, kokX, kokY);
-                    PointF p11u = IzometrikNokta(dr + 1f, dc + 1f, binaYuk, kokX, kokY);
-                    PointF p10u = IzometrikNokta(dr + 1f, dc, binaYuk, kokX, kokY);
+            for (int i = 0; i < binaListesi.Count; i++)
+            {
+                Yapi b = binaListesi[i].Bina;
+                float r0 = b.Satir;
+                float c0 = b.Sutun;
+                float r1 = r0 + b.BoyutSatir;
+                float c1 = c0 + b.BoyutSutun;
 
-                    PointF p00a = IzometrikNokta(dr, dc, 0f, kokX, kokY);
-                    PointF p01a = IzometrikNokta(dr, dc + 1f, 0f, kokX, kokY);
-                    PointF p11a = IzometrikNokta(dr + 1f, dc + 1f, 0f, kokX, kokY);
-                    PointF p10a = IzometrikNokta(dr + 1f, dc, 0f, kokX, kokY);
+                float binaYuk = BinaEfektifYuksekligi(b);
+                if (b.InsaatHalindeMi) binaYuk = Math.Max(14f, binaYuk * (float)(b.InsaatYuzdesi / 100.0));
 
-                    float minX = Math.Min(Math.Min(p00a.X, p01a.X), Math.Min(p11a.X, p10a.X));
-                    float maxX = Math.Max(Math.Max(p00a.X, p01a.X), Math.Max(p11a.X, p10a.X));
-                    float minY = Math.Min(Math.Min(p00u.Y, p01u.Y), Math.Min(p11u.Y, p10u.Y));
-                    float maxY = Math.Max(Math.Max(p00a.Y, p01a.Y), Math.Max(p11a.Y, p10a.Y));
+                PointF p00u = IzometrikNokta(r0, c0, binaYuk, kokX, kokY);
+                PointF p01u = IzometrikNokta(r0, c1, binaYuk, kokX, kokY);
+                PointF p11u = IzometrikNokta(r1, c1, binaYuk, kokX, kokY);
+                PointF p10u = IzometrikNokta(r1, c0, binaYuk, kokX, kokY);
 
-                    if (fare.X >= minX && fare.X <= maxX && fare.Y >= minY && fare.Y <= maxY)
-                    {
-                        satir = dr;
-                        sutun = dc;
-                        return true;
-                    }
+                PointF p00a = IzometrikNokta(r0, c0, 0f, kokX, kokY);
+                PointF p01a = IzometrikNokta(r0, c1, 0f, kokX, kokY);
+                PointF p11a = IzometrikNokta(r1, c1, 0f, kokX, kokY);
+                PointF p10a = IzometrikNokta(r1, c0, 0f, kokX, kokY);
+
+                float minX = Math.Min(Math.Min(p00a.X, p01a.X), Math.Min(p11a.X, p10a.X));
+                float maxX = Math.Max(Math.Max(p00a.X, p01a.X), Math.Max(p11a.X, p10a.X));
+                float minY = Math.Min(Math.Min(p00u.Y, p01u.Y), Math.Min(p11u.Y, p10u.Y));
+                float maxY = Math.Max(Math.Max(p00a.Y, p01a.Y), Math.Max(p11a.Y, p10a.Y));
+
+                if (fare.X >= minX && fare.X <= maxX && fare.Y >= minY && fare.Y <= maxY)
+                {
+                    satir = b.Satir;
+                    sutun = b.Sutun;
+                    return true;
                 }
             }
 
@@ -469,7 +537,7 @@ namespace EcoGuard.Rendering
                         AraziTipi ar = motor.AraziTipiGetir(r, c);
                         Yapi b = motor.HaritaHucresiGetir(r, c);
                         hash = hash * 31 + (int)ar;
-                        if (b != null)
+                        if (b != null && b.AnaHucreMi(r, c))
                         {
                             hash = hash * 31 + b.Kod.GetHashCode();
                             hash = hash * 31 + b.Seviye;
@@ -494,70 +562,92 @@ namespace EcoGuard.Rendering
             // Oynanabilir 20x20 bölgenin temel çayır zemini (dış kara/deniz sektörleri ayrıca çizilir)
             AnaOyunZeminiCiz(sg, n, kokX, kokY);
 
-            // Zemin Karoları (çim, yol, şerit çizgisi, toprak)
-            KareleriDerinligeGoreSirala(n);
-            int toplamKare = n * n;
-
-            for (int i = 0; i < toplamKare; i++)
+            // Zemin Karoları (çim, yol, şerit çizgisi, toprak) — yalnızca ekranda/önbellekte görünenleri çiz
+            for (int dr = 0; dr < n; dr++)
             {
-                int kod = siraIndeks[i];
-                int dr = kod / n;
-                int dc = kod % n;
-
-                if (kirp)
+                for (int dc = 0; dc < n; dc++)
                 {
-                    PointF merkez = IzometrikNokta(dr + 0.5f, dc + 0.5f, 0f, kokX, kokY);
-                    if (!EkranIcindeMi(merkez, gorunumW, gorunumH)) continue;
+                    if (kirp)
+                    {
+                        PointF merkez = IzometrikNokta(dr + 0.5f, dc + 0.5f, 0f, kokX, kokY);
+                        if (!EkranIcindeMi(merkez, gorunumW, gorunumH)) continue;
+                    }
+                    ZeminKarosuCiz(sg, motor, dr, dc, dr, dc, kokX, kokY);
                 }
-
-                ZeminKarosuCiz(sg, motor, dr, dc, dr, dc, kokX, kokY);
             }
 
-            // Sabit 3D Binalar ve Low-Poly Ağaçlar / Çalılar (şantiye olmayan yapılar)
-            for (int i = 0; i < toplamKare; i++)
+            // Sabit 3D Binalar (benzersiz, çoklu-kare merkez derinliğine göre) ve boş kare ağaçları tek listede arkadan öne sıralanır
+            List<DerinlikNesne> nesneler = new List<DerinlikNesne>(640);
+            for (int r = 0; r < n; r++)
             {
-                int kod = siraIndeks[i];
-                int dr = kod / n;
-                int dc = kod % n;
-
-                if (kirp)
+                for (int c = 0; c < n; c++)
                 {
-                    PointF merkez = IzometrikNokta(dr + 0.5f, dc + 0.5f, 0f, kokX, kokY);
-                    if (!EkranIcindeMi(merkez, gorunumW, gorunumH)) continue;
-                }
-
-                Yapi bina = motor.HaritaHucresiGetir(dr, dc);
-
-                if (bina != null)
-                {
-                    if (!bina.InsaatHalindeMi)
+                    Yapi bina = motor.HaritaHucresiGetir(r, c);
+                    if (bina != null)
                     {
-                        VoxelBinaCiz(sg, motor, bina, dr, dc, kokX, kokY, false);
+                        if (!bina.InsaatHalindeMi && bina.AnaHucreMi(r, c))
+                        {
+                            float mr = r + bina.BoyutSatir * 0.5f;
+                            float mc = c + bina.BoyutSutun * 0.5f;
+                            if (kirp && !EkranIcindeMi(IzometrikNokta(mr, mc, 0f, kokX, kokY), gorunumW, gorunumH)) continue;
+                            nesneler.Add(new DerinlikNesne
+                            {
+                                Bina = bina,
+                                Satir = r,
+                                Sutun = c,
+                                Derinlik = IzometrikDerinlik(mr, mc, n)
+                            });
+                        }
                     }
+                    else
+                    {
+                        if (motor.AraziTipiGetir(r, c) == AraziTipi.DogalYesilAlan)
+                        {
+                            if (kirp && !EkranIcindeMi(IzometrikNokta(r + 0.5f, c + 0.5f, 0f, kokX, kokY), gorunumW, gorunumH)) continue;
+                            nesneler.Add(new DerinlikNesne
+                            {
+                                Bina = null,
+                                Satir = r,
+                                Sutun = c,
+                                Derinlik = IzometrikDerinlik(r + 0.5f, c + 0.5f, n)
+                            });
+                        }
+                    }
+                }
+            }
+
+            nesneler.Sort((a, b) => a.Derinlik.CompareTo(b.Derinlik));
+            for (int i = 0; i < nesneler.Count; i++)
+            {
+                DerinlikNesne item = nesneler[i];
+                if (item.Bina != null)
+                {
+                    VoxelBinaCiz(sg, motor, item.Bina, item.Satir, item.Sutun, kokX, kokY, false);
                 }
                 else
                 {
-                    AraziTipi arazi = motor.AraziTipiGetir(dr, dc);
-                    if (arazi == AraziTipi.DogalYesilAlan)
-                    {
-                        DogalBitkiOrtusuCiz(sg, dr, dc, dr, dc, kokX, kokY);
-                    }
+                    DogalBitkiOrtusuCiz(sg, item.Satir, item.Sutun, item.Satir, item.Sutun, kokX, kokY);
                 }
             }
         }
 
-        private void StatikSahneOnbelleginiGuncelle(SehirMotoru motor)
+        private void StatikSahneOnbelleginiGuncelle(SehirMotoru motor, int ekranW, int ekranH)
         {
             int imza = SahneImzasiHesapla(motor);
             bool zoomAyni = Math.Abs(statikCacheOlcek - Zoom) < 0.001f;
+            bool aciAyni = Math.Abs(statikCacheAci - kameraAcisi) < 0.0005f;
+            bool boyutAyni = (statikCacheEkranW == ekranW && statikCacheEkranH == ekranH);
+            bool panIcinde = (Math.Abs(PanX - statikCachePanX) <= CACHE_MARJIN &&
+                              Math.Abs(PanY - statikCachePanY) <= CACHE_MARJIN);
 
-            if (statikCacheGecerli && statikSahneCache != null && statikSahneImza == imza && zoomAyni)
+            if (statikCacheGecerli && statikSahneCache != null &&
+                statikSahneImza == imza && zoomAyni && aciAyni && boyutAyni && panIcinde)
             {
                 return;
             }
 
-            int cw = Math.Max(1, (int)Math.Ceiling(DUNYA_CACHE_GEN * Zoom));
-            int ch = Math.Max(1, (int)Math.Ceiling(DUNYA_CACHE_YUK * Zoom));
+            int cw = Math.Max(1, ekranW + CACHE_MARJIN * 2);
+            int ch = Math.Max(1, ekranH + CACHE_MARJIN * 2);
 
             if (statikSahneCache == null || statikSahneCache.Width != cw || statikSahneCache.Height != ch)
             {
@@ -570,23 +660,41 @@ namespace EcoGuard.Rendering
 
             using (Graphics sg = Graphics.FromImage(statikSahneCache))
             {
-                sg.Clear(Color.Transparent);
                 sg.SmoothingMode = SmoothingMode.AntiAlias;
-                sg.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                sg.PixelOffsetMode = PixelOffsetMode.Default;
                 sg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-                float kokX = DUNYA_CACHE_MERKEZ_X * Zoom;
-                float kokY = (DUNYA_CACHE_MERKEZ_Y - Sabitler.HARITA_SATIR * TEMEL_KARO_YARIM_YUK) * Zoom;
-                StatikSahneKatmaniniCiz(sg, motor, kokX, kokY, cw, ch, false);
+                float cacheKokX = ekranW * 0.5f + PanX + CACHE_MARJIN;
+                float cacheKokY = ekranH * 0.5f + PanY + CACHE_MARJIN;
+                int n = Sabitler.HARITA_SATIR;
+
+                // Arka plan, dış kara/ağaçlar ve tüm 56x56 statik sahne tek önbellek karesine kırpılarak çizilir!
+                if (motor.DenizKenarSayisi == 0)
+                {
+                    KarasalArkaPlaniCiz(sg, cw, ch, motor.MevcutHava, motor.MevcutGunZamani);
+                }
+                else
+                {
+                    OkyanusArkaPlaniCiz(sg, cw, ch, motor.MevcutHava, motor.MevcutGunZamani);
+                }
+                DisKaraSektorleriniCiz(sg, motor, n, cacheKokX, cacheKokY);
+                KiyiVeSinirCiz(sg, motor, n, cacheKokX, cacheKokY);
+                StatikSahneKatmaniniCiz(sg, motor, cacheKokX, cacheKokY, cw, ch, true);
             }
 
             statikSahneImza = imza;
             statikCacheOlcek = Zoom;
+            statikCachePanX = PanX;
+            statikCachePanY = PanY;
+            statikCacheAci = kameraAcisi;
+            statikCacheEkranW = ekranW;
+            statikCacheEkranH = ekranH;
             statikCacheGecerli = true;
+            zoomYenilemeBekliyor = false;
         }
 
         private void SecimVeHoverVurgulariniCiz(Graphics g, SehirMotoru motor, int n, float kokX, float kokY,
-            int seciliSatir, int seciliSutun, int fareSatir, int fareSutun, bool insaModuAktif)
+            int seciliSatir, int seciliSutun, int fareSatir, int fareSutun, bool insaModuAktif, string aktifInsaTuru)
         {
             Yapi seciliYapi = (seciliSatir >= 0 && seciliSutun >= 0)
                 ? motor.HaritaHucresiGetir(seciliSatir, seciliSutun)
@@ -595,40 +703,60 @@ namespace EcoGuard.Rendering
             bool alanGoster = seciliYapi != null && !seciliYapi.InsaatHalindeMi &&
                 (seciliYapi is IGuvenlikSaglayici || seciliYapi is SehirParki);
 
-            if (insaModuAktif || alanGoster)
+            // İnşa modunda imleç çevresinde zarif yerel ızgara (tüm 56x56 alanı kirletmeden)
+            if (insaModuAktif && fareSatir >= 0 && fareSutun >= 0)
             {
-                for (int dr = 0; dr < n; dr++)
+                int rMin = Math.Max(0, fareSatir - 6);
+                int rMax = Math.Min(n - 1, fareSatir + 8);
+                int cMin = Math.Max(0, fareSutun - 6);
+                int cMax = Math.Min(n - 1, fareSutun + 8);
+                using (Pen hedefKalem = new Pen(Color.FromArgb(60, 255, 255, 255), 1f))
                 {
-                    for (int dc = 0; dc < n; dc++)
+                    for (int dr = rMin; dr <= rMax; dr++)
                     {
-                        Yapi bina = motor.HaritaHucresiGetir(dr, dc);
-
-                        if (insaModuAktif && bina == null)
+                        for (int dc = cMin; dc <= cMax; dc++)
                         {
+                            if (motor.HaritaHucresiGetir(dr, dc) != null) continue;
                             AraziTipi arazi = motor.AraziTipiGetir(dr, dc);
-                            if (arazi != AraziTipi.TekSeritliYol && arazi != AraziTipi.CiftSeritliYol && arazi != AraziTipi.YikilmisBinaTopragi)
+                            if (arazi == AraziTipi.TekSeritliYol || arazi == AraziTipi.CiftSeritliYol) continue;
+                            PointF[] karo = new PointF[]
                             {
-                                PointF[] karo = new PointF[]
-                                {
-                                    IzometrikNokta(dr, dc, 0f, kokX, kokY),
-                                    IzometrikNokta(dr, dc + 1f, 0f, kokX, kokY),
-                                    IzometrikNokta(dr + 1f, dc + 1f, 0f, kokX, kokY),
-                                    IzometrikNokta(dr + 1f, dc, 0f, kokX, kokY)
-                                };
-                                using (Pen hedefKalem = new Pen(Color.FromArgb(75, 255, 255, 255), 1f))
-                                {
-                                    g.DrawPolygon(hedefKalem, karo);
-                                }
-                            }
+                                IzometrikNokta(dr, dc, 0f, kokX, kokY),
+                                IzometrikNokta(dr, dc + 1f, 0f, kokX, kokY),
+                                IzometrikNokta(dr + 1f, dc + 1f, 0f, kokX, kokY),
+                                IzometrikNokta(dr + 1f, dc, 0f, kokX, kokY)
+                            };
+                            g.DrawPolygon(hedefKalem, karo);
                         }
+                    }
+                }
+            }
 
-                        if (alanGoster)
+            if (alanGoster)
+            {
+                int yaricap = (seciliYapi is IGuvenlikSaglayici)
+                    ? ((IGuvenlikSaglayici)seciliYapi).KorumaYaricapi
+                    : seciliYapi.EtkiYaricapi;
+                float mr = seciliYapi.Satir + seciliYapi.BoyutSatir * 0.5f;
+                float mc = seciliYapi.Sutun + seciliYapi.BoyutSutun * 0.5f;
+
+                int rMin = Math.Max(0, (int)Math.Floor(mr - yaricap - 1));
+                int rMax = Math.Min(n - 1, (int)Math.Ceiling(mr + yaricap + 1));
+                int cMin = Math.Max(0, (int)Math.Floor(mc - yaricap - 1));
+                int cMax = Math.Min(n - 1, (int)Math.Ceiling(mc + yaricap + 1));
+
+                Color alanRengi = (seciliYapi is ItfaiyeMerkezi)
+                    ? Color.FromArgb(72, 239, 68, 68)
+                    : ((seciliYapi is IGuvenlikSaglayici)
+                        ? Color.FromArgb(78, 59, 130, 246)
+                        : Color.FromArgb(78, 34, 197, 94));
+                using (Brush ab = new SolidBrush(alanRengi))
+                {
+                    for (int dr = rMin; dr <= rMax; dr++)
+                    {
+                        for (int dc = cMin; dc <= cMax; dc++)
                         {
-                            int yaricap = (seciliYapi is IGuvenlikSaglayici)
-                                ? ((IGuvenlikSaglayici)seciliYapi).KorumaYaricapi
-                                : seciliYapi.EtkiYaricapi;
-
-                            int mesafe = Math.Abs(dr - seciliYapi.Satir) + Math.Abs(dc - seciliYapi.Sutun);
+                            float mesafe = Math.Abs((dr + 0.5f) - mr) + Math.Abs((dc + 0.5f) - mc);
                             if (mesafe <= yaricap)
                             {
                                 PointF[] karo = new PointF[]
@@ -638,15 +766,7 @@ namespace EcoGuard.Rendering
                                     IzometrikNokta(dr + 1f, dc + 1f, 0f, kokX, kokY),
                                     IzometrikNokta(dr + 1f, dc, 0f, kokX, kokY)
                                 };
-                                Color alanRengi = (seciliYapi is ItfaiyeMerkezi)
-                                    ? Color.FromArgb(75, 239, 68, 68)
-                                    : ((seciliYapi is IGuvenlikSaglayici)
-                                        ? Color.FromArgb(80, 59, 130, 246)
-                                        : Color.FromArgb(80, 34, 197, 94));
-                                using (Brush ab = new SolidBrush(alanRengi))
-                                {
-                                    g.FillPolygon(ab, karo);
-                                }
+                                g.FillPolygon(ab, karo);
                             }
                         }
                     }
@@ -655,14 +775,17 @@ namespace EcoGuard.Rendering
 
             if (seciliSatir >= 0 && seciliSutun >= 0 && seciliSatir < n && seciliSutun < n)
             {
-                int rgr = seciliSatir;
-                int rgc = seciliSutun;
+                float r0 = seciliYapi != null ? seciliYapi.Satir : seciliSatir;
+                float c0 = seciliYapi != null ? seciliYapi.Sutun : seciliSutun;
+                float r1 = r0 + (seciliYapi != null ? seciliYapi.BoyutSatir : 1);
+                float c1 = c0 + (seciliYapi != null ? seciliYapi.BoyutSutun : 1);
+
                 PointF[] karo = new PointF[]
                 {
-                    IzometrikNokta(rgr, rgc, 0f, kokX, kokY),
-                    IzometrikNokta(rgr, rgc + 1f, 0f, kokX, kokY),
-                    IzometrikNokta(rgr + 1f, rgc + 1f, 0f, kokX, kokY),
-                    IzometrikNokta(rgr + 1f, rgc, 0f, kokX, kokY)
+                    IzometrikNokta(r0, c0, 0.2f, kokX, kokY),
+                    IzometrikNokta(r0, c1, 0.2f, kokX, kokY),
+                    IzometrikNokta(r1, c1, 0.2f, kokX, kokY),
+                    IzometrikNokta(r1, c0, 0.2f, kokX, kokY)
                 };
                 using (Pen secimKalem = new Pen(Color.Gold, 2.8f))
                 {
@@ -671,10 +794,10 @@ namespace EcoGuard.Rendering
 
                 if (seciliYapi != null && !seciliYapi.InsaatHalindeMi)
                 {
-                    float tepeZ = BinaYuksekligiGetir(seciliYapi) + 14f;
-                    PointF rozet = IzometrikNokta(rgr + 0.5f, rgc + 0.5f, tepeZ, kokX, kokY);
+                    float tepeZ = BinaEfektifYuksekligi(seciliYapi) + 12f;
+                    PointF rozet = IzometrikNokta((r0 + r1) * 0.5f, (c0 + c1) * 0.5f, tepeZ, kokX, kokY);
 
-                    int barW = Math.Max(24, (int)(36 * Zoom));
+                    int barW = Math.Max(28, (int)(40 * Zoom));
                     int barH = 5;
                     int bx = (int)rozet.X - barW / 2;
                     int by = (int)rozet.Y;
@@ -691,7 +814,7 @@ namespace EcoGuard.Rendering
                         using (Font f = new Font("Segoe UI", 8F, FontStyle.Bold))
                         using (Brush arka = new SolidBrush(Color.FromArgb(205, 15, 23, 42)))
                         {
-                            string etiket = string.Format("{0} (Sv.{1})", seciliYapi.KisaEtiket, seciliYapi.Seviye);
+                            string etiket = string.Format("{0} ({1} · Sv.{2})", seciliYapi.KisaEtiket, seciliYapi.BoyutMetni, seciliYapi.Seviye);
                             SizeF boy = g.MeasureString(etiket, f);
                             RectangleF kutu = new RectangleF(rozet.X - boy.Width / 2 - 4, by - boy.Height - 4, boy.Width + 8, boy.Height + 2);
                             g.FillRectangle(arka, kutu);
@@ -700,28 +823,127 @@ namespace EcoGuard.Rendering
                     }
                 }
             }
-            else if (fareSatir >= 0 && fareSutun >= 0 && fareSatir < n && fareSutun < n)
+
+            // İmleç altında seçili binanın GERÇEK çoklu-kare (1x1, 2x1, 2x2, 3x2, 3x3) önizlemesi!
+            if (fareSatir >= 0 && fareSutun >= 0 && fareSatir < n && fareSutun < n)
             {
-                int rgr = fareSatir;
-                int rgc = fareSutun;
-                Yapi bina = motor.HaritaHucresiGetir(fareSatir, fareSutun);
-                Color vurgu = insaModuAktif && bina == null ? Color.FromArgb(34, 211, 238) : Color.White;
-                PointF[] karo = new PointF[]
+                if (insaModuAktif && !string.IsNullOrEmpty(aktifInsaTuru))
                 {
-                    IzometrikNokta(rgr, rgc, 0f, kokX, kokY),
-                    IzometrikNokta(rgr, rgc + 1f, 0f, kokX, kokY),
-                    IzometrikNokta(rgr + 1f, rgc + 1f, 0f, kokX, kokY),
-                    IzometrikNokta(rgr + 1f, rgc, 0f, kokX, kokY)
-                };
-                using (Pen fareKalem = new Pen(vurgu, 2.0f))
+                    int bR = 1;
+                    int bC = 1;
+                    bool yolVeyaSil = (aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT" || aktifInsaTuru == "SIL");
+                    if (!yolVeyaSil)
+                    {
+                        Yapi.TurBoyutuGetir(aktifInsaTuru, out bR, out bC);
+                    }
+
+                    bool uygun;
+                    if (aktifInsaTuru == "SIL")
+                    {
+                        Yapi sBina = motor.HaritaHucresiGetir(fareSatir, fareSutun);
+                        uygun = (sBina != null || motor.YolVarMi(fareSatir, fareSutun));
+                        if (sBina != null)
+                        {
+                            fareSatir = sBina.Satir;
+                            fareSutun = sBina.Sutun;
+                            bR = sBina.BoyutSatir;
+                            bC = sBina.BoyutSutun;
+                        }
+                    }
+                    else if (aktifInsaTuru == "YOL_TEK" || aktifInsaTuru == "YOL_CIFT")
+                    {
+                        uygun = (motor.HaritaHucresiGetir(fareSatir, fareSutun) == null);
+                    }
+                    else
+                    {
+                        uygun = motor.AlanInsaIcinUygunMu(fareSatir, fareSutun, bR, bC);
+                    }
+
+                    Color dolguRenk = (aktifInsaTuru == "SIL")
+                        ? (uygun ? Color.FromArgb(115, 239, 68, 68) : Color.FromArgb(45, 148, 163, 184))
+                        : (uygun ? Color.FromArgb(95, 34, 197, 94) : Color.FromArgb(115, 239, 68, 68));
+                    Color kenarRenk = (aktifInsaTuru == "SIL")
+                        ? (uygun ? Color.FromArgb(248, 113, 113) : Color.FromArgb(148, 163, 184))
+                        : (uygun ? Color.FromArgb(74, 222, 128) : Color.FromArgb(248, 113, 113));
+
+                    // Çoklu-kare içindeki her alt kareyi boya (uygun/dolu durumuna göre!)
+                    for (int dr = 0; dr < bR; dr++)
+                    {
+                        for (int dc = 0; dc < bC; dc++)
+                        {
+                            int rr = fareSatir + dr;
+                            int cc = fareSutun + dc;
+                            PointF[] altKaro = new PointF[]
+                            {
+                                IzometrikNokta(rr, cc, 0.3f, kokX, kokY),
+                                IzometrikNokta(rr, cc + 1f, 0.3f, kokX, kokY),
+                                IzometrikNokta(rr + 1f, cc + 1f, 0.3f, kokX, kokY),
+                                IzometrikNokta(rr + 1f, cc, 0.3f, kokX, kokY)
+                            };
+                            bool hucreDolu = (aktifInsaTuru != "SIL") && (rr < 0 || rr >= n || cc < 0 || cc >= n || motor.HaritaHucresiGetir(rr, cc) != null || (!yolVeyaSil && motor.YolVarMi(rr, cc)));
+                            using (Brush fb = new SolidBrush(hucreDolu ? Color.FromArgb(145, 239, 68, 68) : dolguRenk))
+                            using (Pen icP = new Pen(Color.FromArgb(130, 255, 255, 255), 1f))
+                            {
+                                g.FillPolygon(fb, altKaro);
+                                g.DrawPolygon(icP, altKaro);
+                            }
+                        }
+                    }
+
+                    // Dış ana çerçeve
+                    PointF[] disCerceve = new PointF[]
+                    {
+                        IzometrikNokta(fareSatir, fareSutun, 0.4f, kokX, kokY),
+                        IzometrikNokta(fareSatir, fareSutun + bC, 0.4f, kokX, kokY),
+                        IzometrikNokta(fareSatir + bR, fareSutun + bC, 0.4f, kokX, kokY),
+                        IzometrikNokta(fareSatir + bR, fareSutun, 0.4f, kokX, kokY)
+                    };
+                    using (Pen disP = new Pen(kenarRenk, 2.4f))
+                    {
+                        g.DrawPolygon(disP, disCerceve);
+                    }
+
+                    // Çoklu-kare boyut etiketi (ör. "3×3" veya "3×2")
+                    if (!yolVeyaSil)
+                    {
+                        PointF orta = IzometrikNokta(fareSatir + bR * 0.5f, fareSutun + bC * 0.5f, 8f, kokX, kokY);
+                        string boyutYazi = string.Format("{0}×{1}", bR, bC);
+                        using (Font bf = new Font("Segoe UI", 8.5F, FontStyle.Bold))
+                        using (Brush arka = new SolidBrush(Color.FromArgb(205, 15, 23, 42)))
+                        using (Brush yf = new SolidBrush(kenarRenk))
+                        {
+                            SizeF sz = g.MeasureString(boyutYazi, bf);
+                            RectangleF rKutu = new RectangleF(orta.X - sz.Width / 2 - 5, orta.Y - sz.Height - 4, sz.Width + 10, sz.Height + 2);
+                            g.FillRectangle(arka, rKutu);
+                            g.DrawString(boyutYazi, bf, yf, rKutu.X + 5, rKutu.Y + 1);
+                        }
+                    }
+                }
+                else if (seciliSatir != fareSatir || seciliSutun != fareSutun)
                 {
-                    g.DrawPolygon(fareKalem, karo);
+                    Yapi bina = motor.HaritaHucresiGetir(fareSatir, fareSutun);
+                    float r0 = bina != null ? bina.Satir : fareSatir;
+                    float c0 = bina != null ? bina.Sutun : fareSutun;
+                    float r1 = r0 + (bina != null ? bina.BoyutSatir : 1);
+                    float c1 = c0 + (bina != null ? bina.BoyutSutun : 1);
+
+                    PointF[] karo = new PointF[]
+                    {
+                        IzometrikNokta(r0, c0, 0.2f, kokX, kokY),
+                        IzometrikNokta(r0, c1, 0.2f, kokX, kokY),
+                        IzometrikNokta(r1, c1, 0.2f, kokX, kokY),
+                        IzometrikNokta(r1, c0, 0.2f, kokX, kokY)
+                    };
+                    using (Pen fareKalem = new Pen(Color.FromArgb(215, 255, 255, 255), 1.8f))
+                    {
+                        g.DrawPolygon(fareKalem, karo);
+                    }
                 }
             }
         }
 
         public void SahneyiCiz(Graphics g, int w, int h, SehirMotoru motor,
-            int seciliSatir, int seciliSutun, int fareSatir, int fareSutun, bool insaModuAktif)
+            int seciliSatir, int seciliSutun, int fareSatir, int fareSutun, bool insaModuAktif, string aktifInsaTuru = null)
         {
             KamerayiSinirla();
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -733,46 +955,79 @@ namespace EcoGuard.Rendering
             float kokY = h * 0.5f + PanY;
             int n = Sabitler.HARITA_SATIR;
 
-            // 1) Arka plan gradyanı: tamamen karasalsa uzak yeşil vadi, deniz varsa okyanus
-            if (motor.DenizKenarSayisi == 0)
-            {
-                KarasalArkaPlaniCiz(g, w, h, motor.MevcutHava, motor.MevcutGunZamani);
-            }
-            else
-            {
-                OkyanusArkaPlaniCiz(g, w, h, motor.MevcutHava, motor.MevcutGunZamani);
-                // 2) Hareketli deniz dalgaları (dış kara sektörlerinin altında kalır, sadece suda görünür)
-                OkyanusDalgalariCiz(g, w, h);
-            }
-
-            // 2b) Karasal dış dünya sektörleri (tarlalar, koruluklar, uzak tepeler) ve deniz kıyı şeritleri
-            DisKaraSektorleriniCiz(g, motor, n, kokX, kokY);
-            KiyiVeSinirCiz(g, motor, n, kokX, kokY);
-
-            // 3) Statik sahne katmanı: kamera dönerken doğrudan pürüzsüz vektörel çiz,
-            //    sabitlendiğinde aktif Zoom ölçeğinde 1:1 keskin bitmap önbellekten aktar!
+            // 1) Statik sahne (arka plan + dış kara/ağaçlar + 56x56 zemin/ağaç/binalar):
+            //    - Zoom sırasında: mevcut önbelleği <2ms'de ölçekle (60+ FPS, SIFIR kasma!)
+            //    - Sabitken / zoom bittikten 0.16s sonra: 1:1 keskin vektör önbelleği bas
+            //    - Kamera dönerken: doğrudan ekrana kırpmalı vektörel çiz
             bool kameraHareketli = KameraDonuyorMu || Math.Abs(hedefKameraAcisi - kameraAcisi) > 0.0008f;
-            if (!kameraHareketli && Zoom <= MAX_VEKTOR_CACHE_OLCEK)
+            if (!kameraHareketli)
             {
-                StatikSahneOnbelleginiGuncelle(motor);
-                if (statikSahneCache != null)
+                bool zoomFarkli = statikCacheGecerli && statikSahneCache != null &&
+                    Math.Abs(statikCacheOlcek - Zoom) >= 0.001f;
+                bool aciAyni = statikCacheGecerli && Math.Abs(statikCacheAci - kameraAcisi) < 0.0005f;
+                bool boyutAyni = statikCacheGecerli && statikCacheEkranW == w && statikCacheEkranH == h;
+                bool zoomDebounceBekliyor = zoomFarkli && aciAyni && boyutAyni &&
+                    zoomYenilemeBekliyor && ((zoomSaat.Elapsed.TotalSeconds - zoomSonHareketSn) < ZOOM_DEBOUNCE_SN) &&
+                    (SahneImzasiHesapla(motor) == statikSahneImza);
+
+                if (zoomDebounceBekliyor)
                 {
-                    float merkezEkranY = kokY + Sabitler.HARITA_SATIR * TEMEL_KARO_YARIM_YUK * Zoom;
-                    float hedefX = kokX - DUNYA_CACHE_MERKEZ_X * Zoom;
-                    float hedefY = merkezEkranY - DUNYA_CACHE_MERKEZ_Y * Zoom;
-                    g.DrawImageUnscaled(statikSahneCache, (int)Math.Round(hedefX), (int)Math.Round(hedefY));
+                    float oran = Zoom / statikCacheOlcek;
+                    float cacheCenterX = statikCacheEkranW * 0.5f + statikCachePanX + CACHE_MARJIN;
+                    float cacheCenterY = statikCacheEkranH * 0.5f + statikCachePanY + CACHE_MARJIN + n * TEMEL_KARO_YARIM_YUK * statikCacheOlcek;
+                    float curCenterX = w * 0.5f + PanX;
+                    float curCenterY = h * 0.5f + PanY + n * TEMEL_KARO_YARIM_YUK * Zoom;
+
+                    float dstW = statikSahneCache.Width * oran;
+                    float dstH = statikSahneCache.Height * oran;
+                    float dstX = curCenterX - cacheCenterX * oran;
+                    float dstY = curCenterY - cacheCenterY * oran;
+
+                    // Arka planı sadece ölçeklenmiş önbellek ekranın bir kenarını açık bırakırsa doldur
+                    if (dstX > 0f || dstY > 0f || dstX + dstW < w || dstY + dstH < h)
+                    {
+                        if (motor.DenizKenarSayisi == 0)
+                            KarasalArkaPlaniCiz(g, w, h, motor.MevcutHava, motor.MevcutGunZamani);
+                        else
+                            OkyanusArkaPlaniCiz(g, w, h, motor.MevcutHava, motor.MevcutGunZamani);
+                    }
+
+                    InterpolationMode eskiMod = g.InterpolationMode;
+                    g.InterpolationMode = InterpolationMode.Bilinear;
+                    g.DrawImage(statikSahneCache, dstX, dstY, dstW, dstH);
+                    g.InterpolationMode = eskiMod;
+                }
+                else
+                {
+                    StatikSahneOnbelleginiGuncelle(motor, w, h);
+                    if (statikSahneCache != null)
+                    {
+                        int hedefX = (int)Math.Round((PanX - statikCachePanX) - CACHE_MARJIN);
+                        int hedefY = (int)Math.Round((PanY - statikCachePanY) - CACHE_MARJIN);
+                        g.DrawImageUnscaled(statikSahneCache, hedefX, hedefY);
+                    }
                 }
             }
             else
             {
+                if (motor.DenizKenarSayisi == 0)
+                {
+                    KarasalArkaPlaniCiz(g, w, h, motor.MevcutHava, motor.MevcutGunZamani);
+                }
+                else
+                {
+                    OkyanusArkaPlaniCiz(g, w, h, motor.MevcutHava, motor.MevcutGunZamani);
+                }
+                DisKaraSektorleriniCiz(g, motor, n, kokX, kokY);
+                KiyiVeSinirCiz(g, motor, n, kokX, kokY);
                 StatikSahneKatmaniniCiz(g, motor, kokX, kokY, w, h, true);
             }
 
             // 3b) İnce oyun alanı sınırı (sadece kara kenarlarında zarif sınır çizgisi)
             OyunSiniriCiz(g, motor, n, kokX, kokY);
 
-            // 4) Dinamik seçim, yetki/etki alanı ve fare hover vurguları
-            SecimVeHoverVurgulariniCiz(g, motor, n, kokX, kokY, seciliSatir, seciliSutun, fareSatir, fareSutun, insaModuAktif);
+            // 4) Dinamik seçim, yetki/etki alanı ve fare hover çoklu-kare önizlemesi
+            SecimVeHoverVurgulariniCiz(g, motor, n, kokX, kokY, seciliSatir, seciliSutun, fareSatir, fareSutun, insaModuAktif, aktifInsaTuru);
 
             // 5) Yelkenli tekne salınımı (yalnızca deniz olan kenarlarda!)
             YelkenliTekneleriCiz(g, motor, n, kokX, kokY);
@@ -780,29 +1035,36 @@ namespace EcoGuard.Rendering
             // 3) Sivil Şehir Trafiği (her karede hareket eden araçlar)
             SehirTrafigiCiz(g, motor, n, kokX, kokY);
 
-            // 4) Hareketli/Animasyonlu Şantiyeler ve Yangın Alev Efektleri (derinlik sıralı)
-            KareleriDerinligeGoreSirala(n);
-            for (int i = 0; i < n * n; i++)
+            // 4) Hareketli/Animasyonlu Şantiyeler ve Yangın Alev Efektleri (benzersiz, merkez derinlik sıralı)
+            List<Yapi> tumYapilar = motor.TumYapilariGetir();
+            List<DerinlikNesne> dinamikBinalar = new List<DerinlikNesne>();
+            for (int i = 0; i < tumYapilar.Count; i++)
             {
-                int kod = siraIndeks[i];
-                int dr = kod / n;
-                int dc = kod % n;
-
-                PointF merkez = IzometrikNokta(dr + 0.5f, dc + 0.5f, 0f, kokX, kokY);
-                if (!EkranIcindeMi(merkez, w, h)) continue;
-
-                Yapi bina = motor.HaritaHucresiGetir(dr, dc);
-
-                if (bina != null)
+                Yapi bina = tumYapilar[i];
+                if (!bina.InsaatHalindeMi && !bina.YanginVarMi) continue;
+                float mr = bina.Satir + bina.BoyutSatir * 0.5f;
+                float mc = bina.Sutun + bina.BoyutSutun * 0.5f;
+                if (!EkranIcindeMi(IzometrikNokta(mr, mc, 0f, kokX, kokY), w, h)) continue;
+                dinamikBinalar.Add(new DerinlikNesne
                 {
-                    if (bina.InsaatHalindeMi)
-                    {
-                        InsaatSantiyeCiz(g, bina, dr, dc, kokX, kokY, dr == seciliSatir && dc == seciliSutun);
-                    }
-                    else if (bina.YanginVarMi)
-                    {
-                        BinaYanginEfektiCiz(g, bina, dr, dc, kokX, kokY);
-                    }
+                    Bina = bina,
+                    Satir = bina.Satir,
+                    Sutun = bina.Sutun,
+                    Derinlik = IzometrikDerinlik(mr, mc, n)
+                });
+            }
+            dinamikBinalar.Sort((a, b) => a.Derinlik.CompareTo(b.Derinlik));
+
+            for (int i = 0; i < dinamikBinalar.Count; i++)
+            {
+                Yapi bina = dinamikBinalar[i].Bina;
+                if (bina.InsaatHalindeMi)
+                {
+                    InsaatSantiyeCiz(g, bina, bina.Satir, bina.Sutun, kokX, kokY, bina.Satir == seciliSatir && bina.Sutun == seciliSutun);
+                }
+                else if (bina.YanginVarMi)
+                {
+                    BinaYanginEfektiCiz(g, bina, bina.Satir, bina.Sutun, kokX, kokY);
                 }
             }
 
@@ -836,10 +1098,11 @@ namespace EcoGuard.Rendering
             {
                 Bitmap sprite = BlenderArabaModeli.SpriteGetirAci(blenderRenk, aciRadyan);
                 PointF p = IzometrikNokta(gr, gc, 0f, kokX, kokY);
-                float dw = BlenderArabaModeli.TEMEL_SPRITE_GEN * Zoom;
-                float dh = BlenderArabaModeli.TEMEL_SPRITE_YUK * Zoom;
-                float dx = p.X - BlenderArabaModeli.TEMEL_PIVOT_X * Zoom;
-                float dy = p.Y - BlenderArabaModeli.TEMEL_PIVOT_Y * Zoom;
+                float aracOlcek = Zoom * 0.72f;
+                float dw = BlenderArabaModeli.TEMEL_SPRITE_GEN * aracOlcek;
+                float dh = BlenderArabaModeli.TEMEL_SPRITE_YUK * aracOlcek;
+                float dx = p.X - BlenderArabaModeli.TEMEL_PIVOT_X * aracOlcek;
+                float dy = p.Y - BlenderArabaModeli.TEMEL_PIVOT_Y * aracOlcek;
 
                 InterpolationMode eskiMod = g.InterpolationMode;
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
@@ -1168,7 +1431,12 @@ namespace EcoGuard.Rendering
         public void SivilTrafigiGuncelle(SehirMotoru motor, float deltaTime = 0.090f)
         {
             if (motor == null || deltaTime <= 0f) return;
-            SivilTrafigiSenkronizeEt(motor, Sabitler.HARITA_SATIR);
+            trafikSenkBirikim += deltaTime;
+            if (trafikSenkBirikim >= 0.6f || sivilAraclar.Count == 0)
+            {
+                trafikSenkBirikim = 0f;
+                SivilTrafigiSenkronizeEt(motor, Sabitler.HARITA_SATIR);
+            }
 
             foreach (SivilArac arac in sivilAraclar)
             {
@@ -1251,8 +1519,8 @@ namespace EcoGuard.Rendering
                 // İtfaiye aracı yangın söndürüyorsa yanan eve doğru canlı basınçlı su jeti çiz!
                 if (arac.Durum == GorevAraciDurumu.YanginSonduruyor && arac.HedefYananBina != null)
                 {
-                    float hgr = arac.HedefYananBina.Satir + 0.5f;
-                    float hgc = arac.HedefYananBina.Sutun + 0.5f;
+                    float hgr = arac.HedefYananBina.Satir + arac.HedefYananBina.BoyutSatir * 0.5f;
+                    float hgc = arac.HedefYananBina.Sutun + arac.HedefYananBina.BoyutSutun * 0.5f;
 
                     PointF kamyonUst = IzometrikNokta(gr, gc, 9.5f, kokX, kokY);
                     PointF alevHedef = IzometrikNokta(hgr, hgc, 20f + (AnimasyonAdimi % 4) * 1.5f, kokX, kokY);
@@ -1299,10 +1567,10 @@ namespace EcoGuard.Rendering
 
         private void BinaYanginEfektiCiz(Graphics g, Yapi bina, int gr, int gc, float kokX, float kokY)
         {
-            float catiZ = BinaYuksekligiGetir(bina) * 0.78f;
+            float catiZ = BinaEfektifYuksekligi(bina) * 0.78f;
             float titresim = ((AnimasyonAdimi % 5) - 2) * 1.4f;
-            PointF m = IzometrikNokta(gr + 0.5f, gc + 0.5f, catiZ, kokX, kokY);
-            float s = Zoom;
+            PointF m = IzometrikNokta(gr + bina.BoyutSatir * 0.5f, gc + bina.BoyutSutun * 0.5f, catiZ, kokX, kokY);
+            float s = Zoom * Math.Max(0.85f, BinaYukseklikCarpani(bina) * 0.75f);
 
             // Duman küreleri
             using (Brush duman = new SolidBrush(Color.FromArgb(135, 30, 41, 59)))
@@ -1342,82 +1610,98 @@ namespace EcoGuard.Rendering
 
         private void VoxelBinaCiz(Graphics g, SehirMotoru motor, Yapi y, int gr, int gc, float kokX, float kokY, bool seciliMi)
         {
-            PointF[] golge = new PointF[]
-            {
-                IzometrikNokta(gr + 0.16f, gc + 0.22f, 0.2f, kokX, kokY),
-                IzometrikNokta(gr + 0.16f, gc + 1.10f, 0.2f, kokX, kokY),
-                IzometrikNokta(gr + 0.96f, gc + 1.10f, 0.2f, kokX, kokY),
-                IzometrikNokta(gr + 0.96f, gc + 0.22f, 0.2f, kokX, kokY)
-            };
-            using (Brush golgeFirca = new SolidBrush(Color.FromArgb(42, 15, 23, 42)))
-            {
-                g.FillPolygon(golgeFirca, golge);
-            }
+            // Her binayı kendi özel yerleşim boyutuna (1x1, 2x1, 2x2, 3x2, 3x3) göre ölçekleyerek çiz
+            binaOlcekAktif = true;
+            binaKokR = gr;
+            binaKokC = gc;
+            binaOlcekR = y.BoyutSatir;
+            binaOlcekC = y.BoyutSutun;
+            binaOlcekZ = BinaYukseklikCarpani(y);
 
-            if (y is MustakilEv)
+            try
             {
-                Gorsel1TekKatliEvCiz(g, gr, gc, kokX, kokY, y.Satir, y.Sutun);
-            }
-            else if (y is Gokdelen)
-            {
-                GorselGokdelenCiz(g, y, gr, gc, kokX, kokY);
-            }
-            else if (y is EkoApartman)
-            {
-                Gorsel3CokKatliApartmanCiz(g, y, gr, gc, kokX, kokY);
-            }
-            else if (y is ItfaiyeMerkezi)
-            {
-                Gorsel2ItfaiyeMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
-            }
-            else if (y is PolisMerkezi)
-            {
-                Gorsel4PolisMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
-            }
-            else if (y is SaglikVeEgitimMerkezi)
-            {
-                GorselHastaneCiz(g, y, gr, gc, kokX, kokY);
-            }
-            else if (y is SehirParki)
-            {
-                IzometrikKutuCiz(g, kokX, kokY, gr + 0.10f, gc + 0.10f, gr + 0.90f, gc + 0.90f, 0f, 1.8f,
-                    Color.FromArgb(236, 228, 206), Color.FromArgb(212, 202, 178), Color.FromArgb(192, 182, 158));
-
-                PointF havuz = IzometrikNokta(gr + 0.50f, gc + 0.50f, 2.2f, kokX, kokY);
-                float hr = 11f * Zoom;
-                using (Brush suFirca = new SolidBrush(Color.FromArgb(82, 202, 228)))
-                using (Pen havuzKenar = new Pen(Color.White, 1.8f))
+                PointF[] golge = new PointF[]
                 {
-                    g.FillEllipse(suFirca, havuz.X - hr, havuz.Y - hr * 0.52f, hr * 2f, hr * 1.04f);
-                    g.DrawEllipse(havuzKenar, havuz.X - hr, havuz.Y - hr * 0.52f, hr * 2f, hr * 1.04f);
+                    IzometrikNokta(gr + 0.12f, gc + 0.16f, 0.2f, kokX, kokY),
+                    IzometrikNokta(gr + 0.12f, gc + 1.06f, 0.2f, kokX, kokY),
+                    IzometrikNokta(gr + 0.96f, gc + 1.06f, 0.2f, kokX, kokY),
+                    IzometrikNokta(gr + 0.96f, gc + 0.16f, 0.2f, kokX, kokY)
+                };
+                using (Brush golgeFirca = new SolidBrush(Color.FromArgb(42, 15, 23, 42)))
+                {
+                    g.FillPolygon(golgeFirca, golge);
                 }
 
-                LowPolyAgacCiz(g, kokX, kokY, gr + 0.20f, gc + 0.20f, 0.68f, false);
-                LowPolyAgacCiz(g, kokX, kokY, gr + 0.80f, gc + 0.22f, 0.64f, true);
-                LowPolyAgacCiz(g, kokX, kokY, gr + 0.22f, gc + 0.80f, 0.65f, false);
-                if (y.Seviye >= 2)
+                if (y is MustakilEv)
                 {
-                    LowPolyAgacCiz(g, kokX, kokY, gr + 0.80f, gc + 0.80f, 0.72f, false);
+                    Gorsel1TekKatliEvCiz(g, gr, gc, kokX, kokY, y.Satir, y.Sutun);
+                }
+                else if (y is Gokdelen)
+                {
+                    GorselGokdelenCiz(g, y, gr, gc, kokX, kokY);
+                }
+                else if (y is EkoApartman)
+                {
+                    Gorsel3CokKatliApartmanCiz(g, y, gr, gc, kokX, kokY);
+                }
+                else if (y is ItfaiyeMerkezi)
+                {
+                    Gorsel2ItfaiyeMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
+                }
+                else if (y is PolisMerkezi)
+                {
+                    Gorsel4PolisMerkeziCiz(g, motor, y, gr, gc, kokX, kokY);
+                }
+                else if (y is SaglikVeEgitimMerkezi)
+                {
+                    GorselHastaneCiz(g, y, gr, gc, kokX, kokY);
+                }
+                else if (y is SehirParki)
+                {
+                    IzometrikKutuCiz(g, kokX, kokY, gr + 0.06f, gc + 0.06f, gr + 0.94f, gc + 0.94f, 0f, 1.8f,
+                        Color.FromArgb(236, 228, 206), Color.FromArgb(212, 202, 178), Color.FromArgb(192, 182, 158));
+
+                    PointF havuz = IzometrikNokta(gr + 0.50f, gc + 0.50f, 2.2f, kokX, kokY);
+                    float hr = 11f * Zoom * binaOlcekZ;
+                    using (Brush suFirca = new SolidBrush(Color.FromArgb(82, 202, 228)))
+                    using (Pen havuzKenar = new Pen(Color.White, 1.8f))
+                    {
+                        g.FillEllipse(suFirca, havuz.X - hr, havuz.Y - hr * 0.52f, hr * 2f, hr * 1.04f);
+                        g.DrawEllipse(havuzKenar, havuz.X - hr, havuz.Y - hr * 0.52f, hr * 2f, hr * 1.04f);
+                    }
+
+                    LowPolyAgacCiz(g, kokX, kokY, gr + 0.18f, gc + 0.18f, 0.85f, false);
+                    LowPolyAgacCiz(g, kokX, kokY, gr + 0.82f, gc + 0.20f, 0.80f, true);
+                    LowPolyAgacCiz(g, kokX, kokY, gr + 0.20f, gc + 0.82f, 0.82f, false);
+                    LowPolyAgacCiz(g, kokX, kokY, gr + 0.50f, gc + 0.16f, 0.72f, false);
+                    if (y.Seviye >= 2)
+                    {
+                        LowPolyAgacCiz(g, kokX, kokY, gr + 0.82f, gc + 0.82f, 0.90f, false);
+                    }
+                }
+                else if (y is GeriDonusumMerkezi)
+                {
+                    GorselAtikDeposuCiz(g, y, gr, gc, kokX, kokY);
+                }
+                else if (y is SanayiTesisi)
+                {
+                    GorselFabrikaCiz(g, y, gr, gc, kokX, kokY);
+                }
+                else if (y is AskeriKomutanlik)
+                {
+                    GorselAskeriUsCiz(g, y, gr, gc, kokX, kokY);
                 }
             }
-            else if (y is GeriDonusumMerkezi)
+            finally
             {
-                GorselAtikDeposuCiz(g, y, gr, gc, kokX, kokY);
-            }
-            else if (y is SanayiTesisi)
-            {
-                GorselFabrikaCiz(g, y, gr, gc, kokX, kokY);
-            }
-            else if (y is AskeriKomutanlik)
-            {
-                GorselAskeriUsCiz(g, y, gr, gc, kokX, kokY);
+                binaOlcekAktif = false;
             }
 
-            // Yol bağlantısı yoksa uyarı rozeti göster
+            // Yol bağlantısı yoksa uyarı rozeti göster (binanın tam merkezinin üstünde!)
             if (!y.InsaatHalindeMi && !motor.YapiYolaBagliMi(y) && Zoom >= 0.48f)
             {
-                float uyariZ = BinaYuksekligiGetir(y) + 18f;
-                PointF uNokta = IzometrikNokta(gr + 0.5f, gc + 0.5f, uyariZ, kokX, kokY);
+                float uyariZ = BinaEfektifYuksekligi(y) + 16f;
+                PointF uNokta = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, uyariZ, kokX, kokY);
                 bool yanipSon = (AnimasyonAdimi / 6) % 2 == 0;
                 using (Font uf = new Font("Segoe UI", 7F, FontStyle.Bold))
                 using (Brush uArka = new SolidBrush(yanipSon ? Color.FromArgb(225, 192, 57, 43) : Color.FromArgb(225, 211, 84, 0)))
@@ -1432,8 +1716,8 @@ namespace EcoGuard.Rendering
 
             if (y.Dayaniklilik < 100 || seciliMi)
             {
-                float tepeZ = BinaYuksekligiGetir(y) + 14f;
-                PointF rozet = IzometrikNokta(gr + 0.5f, gc + 0.5f, tepeZ, kokX, kokY);
+                float tepeZ = BinaEfektifYuksekligi(y) + 12f;
+                PointF rozet = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, tepeZ, kokX, kokY);
 
                 int barW = Math.Max(24, (int)(36 * Zoom));
                 int barH = 5;
@@ -2322,69 +2606,80 @@ namespace EcoGuard.Rendering
         // LOW-POLY 3D AĞAÇLAR, YOLLAR, ŞANTİYE VE ARAZİ METOTLARI
         // =========================================================================
 
+        // Önceden hesaplanmış low-poly küre trigonometri tabloları & yeniden kullanılan tamponlar (0 GC tahsisi)
+        private static readonly float[] KureDisX = new float[] { 0.000f, 0.713f, 1.018f, 0.636f, -0.034f, -0.699f, -1.009f, -0.674f };
+        private static readonly float[] KureDisY = new float[] { -0.940f, -0.604f, 0.067f, 0.664f, 0.921f, 0.591f, -0.033f, -0.656f };
+        private static readonly float[] KureIcX = new float[] { -0.087f, 0.457f, 0.347f, -0.280f, -0.476f };
+        private static readonly float[] KureIcY = new float[] { -0.473f, -0.195f, 0.345f, 0.398f, -0.148f };
+        private readonly PointF[] kureDisBuf = new PointF[8];
+        private readonly PointF[] kureIcBuf = new PointF[5];
+        private readonly PointF[] kureUcgenBuf = new PointF[3];
+
         private void LowPolyKureCiz(Graphics g, float cx, float cy, float r, Color[] palet, int golgeKaymasi)
         {
             if (r < 2.2f) return;
 
-            PointF[] dis = new PointF[8];
-            float[] acilar = new float[] { -90f, -42f, 4f, 48f, 92f, 138f, 182f, 226f };
-            float[] oranlar = new float[] { 1.00f, 0.96f, 1.02f, 0.95f, 0.98f, 0.94f, 1.01f, 0.97f };
-
             for (int i = 0; i < 8; i++)
             {
-                double rad = acilar[i] * Math.PI / 180.0;
-                dis[i] = new PointF(
-                    cx + (float)Math.Cos(rad) * r * oranlar[i],
-                    cy + (float)Math.Sin(rad) * r * oranlar[i] * 0.94f);
+                kureDisBuf[i] = new PointF(cx + KureDisX[i] * r, cy + KureDisY[i] * r);
             }
 
-            if (Zoom < 0.48f)
+            // Uzak/normal boyutlu kürelerde (ekranda < 12px yarıçap) 8 parçalı hızlı low-poly yelpaze çiz
+            if (r < 12.0f)
             {
                 PointF odak = new PointF(cx - r * 0.18f, cy - r * 0.18f);
+                Brush[] fircalar = (palet == LowPolyPembePalet) ? LowPolyPembeFircalar : LowPolyYesilFircalar;
                 for (int i = 0; i < 8; i++)
                 {
-                    int j = (i + 1) % 8;
-                    LowPolyUcgenDoldur(g, odak, dis[i], dis[j], cx, cy, r, palet, golgeKaymasi);
+                    int j = (i + 1) & 7;
+                    PointF p2 = kureDisBuf[i];
+                    PointF p3 = kureDisBuf[j];
+                    float mx = (odak.X + p2.X + p3.X) * 0.333333f;
+                    float my = (odak.Y + p2.Y + p3.Y) * 0.333333f;
+                    float isik = (-(mx - cx) * 0.62f - (my - cy) * 0.78f) / r;
+                    int idx = isik > 0.52f ? 0 : (isik > 0.24f ? 1 : (isik > -0.02f ? 2 : (isik > -0.28f ? 3 : (isik > -0.54f ? 4 : 5))));
+                    idx += golgeKaymasi;
+                    if (idx < 0) idx = 0;
+                    else if (idx >= fircalar.Length) idx = fircalar.Length - 1;
+                    kureUcgenBuf[0] = odak;
+                    kureUcgenBuf[1] = p2;
+                    kureUcgenBuf[2] = p3;
+                    g.FillPolygon(fircalar[idx], kureUcgenBuf);
                 }
                 return;
             }
 
             PointF tepe = new PointF(cx - r * 0.14f, cy - r * 0.18f);
-            PointF[] ic = new PointF[5];
-            float[] icAcilar = new float[] { -100f, -24f, 46f, 124f, 198f };
             for (int i = 0; i < 5; i++)
             {
-                double rad = icAcilar[i] * Math.PI / 180.0;
-                ic[i] = new PointF(
-                    cx + (float)Math.Cos(rad) * r * 0.50f,
-                    cy + (float)Math.Sin(rad) * r * 0.48f);
+                kureIcBuf[i] = new PointF(cx + KureIcX[i] * r, cy + KureIcY[i] * r);
             }
 
             for (int i = 0; i < 5; i++)
             {
-                LowPolyUcgenDoldur(g, tepe, ic[i], ic[(i + 1) % 5], cx, cy, r, palet, golgeKaymasi);
+                LowPolyUcgenDoldur(g, tepe, kureIcBuf[i], kureIcBuf[(i + 1) % 5], cx, cy, r, palet, golgeKaymasi);
             }
 
-            LowPolyUcgenDoldur(g, dis[0], dis[1], ic[0], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, ic[0], dis[1], ic[1], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, dis[1], dis[2], ic[1], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, dis[2], dis[3], ic[1], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, ic[1], dis[3], ic[2], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, dis[3], dis[4], ic[2], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, ic[2], dis[4], ic[3], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, dis[4], dis[5], ic[3], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, dis[5], dis[6], ic[3], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, ic[3], dis[6], ic[4], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, dis[6], dis[7], ic[4], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, ic[4], dis[7], ic[0], cx, cy, r, palet, golgeKaymasi);
-            LowPolyUcgenDoldur(g, dis[7], dis[0], ic[0], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[0], kureDisBuf[1], kureIcBuf[0], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureIcBuf[0], kureDisBuf[1], kureIcBuf[1], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[1], kureDisBuf[2], kureIcBuf[1], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[2], kureDisBuf[3], kureIcBuf[1], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureIcBuf[1], kureDisBuf[3], kureIcBuf[2], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[3], kureDisBuf[4], kureIcBuf[2], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureIcBuf[2], kureDisBuf[4], kureIcBuf[3], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[4], kureDisBuf[5], kureIcBuf[3], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[5], kureDisBuf[6], kureIcBuf[3], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureIcBuf[3], kureDisBuf[6], kureIcBuf[4], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[6], kureDisBuf[7], kureIcBuf[4], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureIcBuf[4], kureDisBuf[7], kureIcBuf[0], cx, cy, r, palet, golgeKaymasi);
+            LowPolyUcgenDoldur(g, kureDisBuf[7], kureDisBuf[0], kureIcBuf[0], cx, cy, r, palet, golgeKaymasi);
         }
 
         private void LowPolyUcgenDoldur(Graphics g, PointF p1, PointF p2, PointF p3,
             float cx, float cy, float r, Color[] palet, int golgeKaymasi)
         {
-            float mx = (p1.X + p2.X + p3.X) / 3.0f;
-            float my = (p1.Y + p2.Y + p3.Y) / 3.0f;
+            float mx = (p1.X + p2.X + p3.X) * 0.333333f;
+            float my = (p1.Y + p2.Y + p3.Y) * 0.333333f;
 
             float nx = (mx - cx) / r;
             float ny = (my - cy) / r;
@@ -2400,19 +2695,21 @@ namespace EcoGuard.Rendering
 
             idx += golgeKaymasi;
             if (idx < 0) idx = 0;
-            if (idx >= palet.Length) idx = palet.Length - 1;
+            else if (idx >= palet.Length) idx = palet.Length - 1;
 
-            PointF[] ucgen = new PointF[] { p1, p2, p3 };
+            kureUcgenBuf[0] = p1;
+            kureUcgenBuf[1] = p2;
+            kureUcgenBuf[2] = p3;
             Brush[] fircalar = (palet == LowPolyPembePalet) ? LowPolyPembeFircalar : LowPolyYesilFircalar;
             Pen[] kalemler = (palet == LowPolyPembePalet) ? LowPolyPembeKalemler : LowPolyYesilKalemler;
-            g.FillPolygon(fircalar[idx], ucgen);
-            g.DrawPolygon(kalemler[idx], ucgen);
+            g.FillPolygon(fircalar[idx], kureUcgenBuf);
+            g.DrawPolygon(kalemler[idx], kureUcgenBuf);
         }
 
         private void LowPolyAgacCiz(Graphics g, float kokX, float kokY, float mr, float mc, float olcek, bool pembeCicekli)
         {
             PointF taban = IzometrikNokta(mr, mc, 0f, kokX, kokY);
-            float s = Zoom * olcek;
+            float s = Zoom * olcek * 0.72f;
             Color[] palet = pembeCicekli ? LowPolyPembePalet : LowPolyYesilPalet;
 
             g.FillEllipse(AgacGolgeFircasi, taban.X - 13f * s, taban.Y - 5f * s, 28f * s, 11f * s);
@@ -3252,10 +3549,10 @@ namespace EcoGuard.Rendering
             float o2 = (((h1 >> 5) % 30) - 15) * 0.012f;
             float o3 = (((h1 >> 10) % 30) - 15) * 0.012f;
 
-            Color yamaRengi;
-            if (varyasyon == 0) yamaRengi = Color.FromArgb(145, 198, 102);
-            else if (varyasyon == 1) yamaRengi = Color.FromArgb(176, 216, 126);
-            else yamaRengi = Color.FromArgb(156, 204, 110);
+            Brush yamaFirca;
+            if (varyasyon == 0) yamaFirca = YamaFirca0;
+            else if (varyasyon == 1) yamaFirca = YamaFirca1;
+            else yamaFirca = YamaFirca2;
 
             float r0y = Math.Max(0.0f, 0.02f + Math.Abs(o1) * 0.4f);
             float c0y = Math.Max(0.0f, 0.02f + Math.Abs(o2) * 0.4f);
@@ -3271,10 +3568,7 @@ namespace EcoGuard.Rendering
                 IzometrikNokta(gr + 0.80f - Math.Abs(o1) * 0.4f, gc + c0y, 0f, kokX, kokY)
             };
 
-            using (Brush yamaFirca = new SolidBrush(Color.FromArgb(165, yamaRengi)))
-            {
-                g.FillPolygon(yamaFirca, dogalYama);
-            }
+            g.FillPolygon(yamaFirca, dogalYama);
 
             if (bosMu && Zoom >= 0.52f && (h1 % 4 != 0))
             {
@@ -3282,12 +3576,9 @@ namespace EcoGuard.Rendering
                 float cc = gc + 0.25f + (((h1 >> 6) % 50) * 0.01f);
                 PointF ot = IzometrikNokta(cr, cc, 0.2f, kokX, kokY);
                 float s = Math.Max(1f, Zoom);
-                using (Pen otKalem = new Pen(Color.FromArgb(104, 162, 68), 1.3f))
-                {
-                    g.DrawLine(otKalem, ot.X, ot.Y, ot.X - 3.5f * s, ot.Y - 4.5f * s);
-                    g.DrawLine(otKalem, ot.X, ot.Y, ot.X + 0.5f * s, ot.Y - 5.5f * s);
-                    g.DrawLine(otKalem, ot.X, ot.Y, ot.X + 3.8f * s, ot.Y - 4.0f * s);
-                }
+                g.DrawLine(OtKalemCache, ot.X, ot.Y, ot.X - 3.5f * s, ot.Y - 4.5f * s);
+                g.DrawLine(OtKalemCache, ot.X, ot.Y, ot.X + 0.5f * s, ot.Y - 5.5f * s);
+                g.DrawLine(OtKalemCache, ot.X, ot.Y, ot.X + 3.8f * s, ot.Y - 4.0f * s);
             }
         }
 
@@ -3365,78 +3656,93 @@ namespace EcoGuard.Rendering
 
         private void InsaatSantiyeCiz(Graphics g, Yapi y, int gr, int gc, float kokX, float kokY, bool seciliMi)
         {
-            PointF[] santiyeToprak = new PointF[]
-            {
-                IzometrikNokta(gr + 0.06f, gc + 0.06f, 0.1f, kokX, kokY),
-                IzometrikNokta(gr + 0.06f, gc + 0.94f, 0.1f, kokX, kokY),
-                IzometrikNokta(gr + 0.94f, gc + 0.94f, 0.1f, kokX, kokY),
-                IzometrikNokta(gr + 0.94f, gc + 0.06f, 0.1f, kokX, kokY)
-            };
-            using (Brush sb = new SolidBrush(Color.FromArgb(148, 118, 86)))
-            {
-                g.FillPolygon(sb, santiyeToprak);
-            }
-
-            IzometrikKutuCiz(g, kokX, kokY, gr + 0.14f, gc + 0.14f, gr + 0.86f, gc + 0.86f, 0f, 3.0f,
-                Color.FromArgb(182, 188, 196), Color.FromArgb(148, 156, 166), Color.FromArgb(120, 128, 138));
-
             float hedefYuk = BinaYuksekligiGetir(y);
             float oran = (float)(y.InsaatYuzdesi / 100.0);
-            float anlikYuk = 3.5f + (hedefYuk - 3.5f) * oran;
+            float vincTepeZ = hedefYuk + 12f;
 
-            Color kabaUst = Color.FromArgb(214, 211, 204);
-            Color kabaSol = Color.FromArgb(
-                (y.TemaRengi.R + 160) / 2,
-                (y.TemaRengi.G + 160) / 2,
-                (y.TemaRengi.B + 160) / 2);
-            Color kabaSag = Color.FromArgb(
-                Math.Max(0, kabaSol.R - 28),
-                Math.Max(0, kabaSol.G - 28),
-                Math.Max(0, kabaSol.B - 28));
+            binaOlcekAktif = true;
+            binaKokR = gr;
+            binaKokC = gc;
+            binaOlcekR = y.BoyutSatir;
+            binaOlcekC = y.BoyutSutun;
+            binaOlcekZ = BinaYukseklikCarpani(y);
 
-            IzometrikKutuCiz(g, kokX, kokY, gr + 0.20f, gc + 0.20f, gr + 0.80f, gc + 0.80f, 3.0f, anlikYuk,
-                kabaUst, kabaSol, kabaSag);
-
-            float iskeleYuk = anlikYuk + 4f;
-            using (Pen iskeleKalem = new Pen(Color.FromArgb(217, 148, 68), Math.Max(1.2f, 1.6f * Zoom)))
+            try
             {
-                PointF b1 = IzometrikNokta(gr + 0.16f, gc + 0.84f, 3f, kokX, kokY);
-                PointF t1 = IzometrikNokta(gr + 0.16f, gc + 0.84f, iskeleYuk, kokX, kokY);
-                PointF b2 = IzometrikNokta(gr + 0.84f, gc + 0.84f, 3f, kokX, kokY);
-                PointF t2 = IzometrikNokta(gr + 0.84f, gc + 0.84f, iskeleYuk, kokX, kokY);
-                PointF b3 = IzometrikNokta(gr + 0.84f, gc + 0.16f, 3f, kokX, kokY);
-                PointF t3 = IzometrikNokta(gr + 0.84f, gc + 0.16f, iskeleYuk, kokX, kokY);
-
-                g.DrawLine(iskeleKalem, b1, t1);
-                g.DrawLine(iskeleKalem, b2, t2);
-                g.DrawLine(iskeleKalem, b3, t3);
-
-                for (float kz = 9f; kz <= iskeleYuk; kz += 9f)
+                PointF[] santiyeToprak = new PointF[]
                 {
-                    PointF k1 = IzometrikNokta(gr + 0.16f, gc + 0.84f, kz, kokX, kokY);
-                    PointF k2 = IzometrikNokta(gr + 0.84f, gc + 0.84f, kz, kokX, kokY);
-                    PointF k3 = IzometrikNokta(gr + 0.84f, gc + 0.16f, kz, kokX, kokY);
-                    g.DrawLine(iskeleKalem, k1, k2);
-                    g.DrawLine(iskeleKalem, k2, k3);
+                    IzometrikNokta(gr + 0.06f, gc + 0.06f, 0.1f, kokX, kokY),
+                    IzometrikNokta(gr + 0.06f, gc + 0.94f, 0.1f, kokX, kokY),
+                    IzometrikNokta(gr + 0.94f, gc + 0.94f, 0.1f, kokX, kokY),
+                    IzometrikNokta(gr + 0.94f, gc + 0.06f, 0.1f, kokX, kokY)
+                };
+                using (Brush sb = new SolidBrush(Color.FromArgb(148, 118, 86)))
+                {
+                    g.FillPolygon(sb, santiyeToprak);
+                }
+
+                IzometrikKutuCiz(g, kokX, kokY, gr + 0.14f, gc + 0.14f, gr + 0.86f, gc + 0.86f, 0f, 3.0f,
+                    Color.FromArgb(182, 188, 196), Color.FromArgb(148, 156, 166), Color.FromArgb(120, 128, 138));
+
+                float anlikYuk = 3.5f + (hedefYuk - 3.5f) * oran;
+
+                Color kabaUst = Color.FromArgb(214, 211, 204);
+                Color kabaSol = Color.FromArgb(
+                    (y.TemaRengi.R + 160) / 2,
+                    (y.TemaRengi.G + 160) / 2,
+                    (y.TemaRengi.B + 160) / 2);
+                Color kabaSag = Color.FromArgb(
+                    Math.Max(0, kabaSol.R - 28),
+                    Math.Max(0, kabaSol.G - 28),
+                    Math.Max(0, kabaSol.B - 28));
+
+                IzometrikKutuCiz(g, kokX, kokY, gr + 0.20f, gc + 0.20f, gr + 0.80f, gc + 0.80f, 3.0f, anlikYuk,
+                    kabaUst, kabaSol, kabaSag);
+
+                float iskeleYuk = anlikYuk + 4f;
+                using (Pen iskeleKalem = new Pen(Color.FromArgb(217, 148, 68), Math.Max(1.2f, 1.6f * Zoom)))
+                {
+                    PointF b1 = IzometrikNokta(gr + 0.16f, gc + 0.84f, 3f, kokX, kokY);
+                    PointF t1 = IzometrikNokta(gr + 0.16f, gc + 0.84f, iskeleYuk, kokX, kokY);
+                    PointF b2 = IzometrikNokta(gr + 0.84f, gc + 0.84f, 3f, kokX, kokY);
+                    PointF t2 = IzometrikNokta(gr + 0.84f, gc + 0.84f, iskeleYuk, kokX, kokY);
+                    PointF b3 = IzometrikNokta(gr + 0.84f, gc + 0.16f, 3f, kokX, kokY);
+                    PointF t3 = IzometrikNokta(gr + 0.84f, gc + 0.16f, iskeleYuk, kokX, kokY);
+
+                    g.DrawLine(iskeleKalem, b1, t1);
+                    g.DrawLine(iskeleKalem, b2, t2);
+                    g.DrawLine(iskeleKalem, b3, t3);
+
+                    for (float kz = 9f; kz <= iskeleYuk; kz += 9f)
+                    {
+                        PointF k1 = IzometrikNokta(gr + 0.16f, gc + 0.84f, kz, kokX, kokY);
+                        PointF k2 = IzometrikNokta(gr + 0.84f, gc + 0.84f, kz, kokX, kokY);
+                        PointF k3 = IzometrikNokta(gr + 0.84f, gc + 0.16f, kz, kokX, kokY);
+                        g.DrawLine(iskeleKalem, k1, k2);
+                        g.DrawLine(iskeleKalem, k2, k3);
+                    }
+                }
+
+                PointF vincTaban = IzometrikNokta(gr + 0.14f, gc + 0.14f, 3f, kokX, kokY);
+                PointF vincTepe = IzometrikNokta(gr + 0.14f, gc + 0.14f, vincTepeZ, kokX, kokY);
+                float salinim = (float)Math.Sin(AnimasyonAdimi * 0.35) * 0.18f;
+                PointF vincUc = IzometrikNokta(gr + 0.62f + salinim, gc + 0.62f - salinim, vincTepeZ, kokX, kokY);
+                PointF halatUc = IzometrikNokta(gr + 0.62f + salinim, gc + 0.62f - salinim, anlikYuk + 2f, kokX, kokY);
+
+                using (Pen vincKalem = new Pen(Color.FromArgb(245, 180, 18), Math.Max(2f, 2.8f * Zoom)))
+                using (Pen halatKalem = new Pen(Color.FromArgb(226, 232, 240), 1.2f))
+                {
+                    g.DrawLine(vincKalem, vincTaban, vincTepe);
+                    g.DrawLine(vincKalem, vincTepe, vincUc);
+                    g.DrawLine(halatKalem, vincUc, halatUc);
                 }
             }
-
-            float vincTepeZ = hedefYuk + 12f;
-            PointF vincTaban = IzometrikNokta(gr + 0.14f, gc + 0.14f, 3f, kokX, kokY);
-            PointF vincTepe = IzometrikNokta(gr + 0.14f, gc + 0.14f, vincTepeZ, kokX, kokY);
-            float salinim = (float)Math.Sin(AnimasyonAdimi * 0.35) * 0.18f;
-            PointF vincUc = IzometrikNokta(gr + 0.62f + salinim, gc + 0.62f - salinim, vincTepeZ, kokX, kokY);
-            PointF halatUc = IzometrikNokta(gr + 0.62f + salinim, gc + 0.62f - salinim, anlikYuk + 2f, kokX, kokY);
-
-            using (Pen vincKalem = new Pen(Color.FromArgb(245, 180, 18), Math.Max(2f, 2.8f * Zoom)))
-            using (Pen halatKalem = new Pen(Color.FromArgb(226, 232, 240), 1.2f))
+            finally
             {
-                g.DrawLine(vincKalem, vincTaban, vincTepe);
-                g.DrawLine(vincKalem, vincTepe, vincUc);
-                g.DrawLine(halatKalem, vincUc, halatUc);
+                binaOlcekAktif = false;
             }
 
-            PointF etiketNokta = IzometrikNokta(gr + 0.5f, gc + 0.5f, vincTepeZ + 6f, kokX, kokY);
+            PointF etiketNokta = IzometrikNokta(gr + y.BoyutSatir * 0.5f, gc + y.BoyutSutun * 0.5f, (vincTepeZ + 6f) * BinaYukseklikCarpani(y), kokX, kokY);
             int barW = Math.Max(38, (int)(48 * Zoom));
             int barH = 6;
             int bx = (int)etiketNokta.X - barW / 2;

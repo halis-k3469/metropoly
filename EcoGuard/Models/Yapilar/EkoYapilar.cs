@@ -15,6 +15,8 @@ namespace EcoGuard.Models.Yapilar
             : base("Müstakil Eko-Ev", "EV", BinaKategorisi.Konut, satir, sutun,
                   550, 30, 1, Color.FromArgb(46, 134, 193))
         {
+            BoyutSatir = 1;
+            BoyutSutun = 1;
             akilliSayacAktif = false;
         }
 
@@ -72,6 +74,8 @@ namespace EcoGuard.Models.Yapilar
             : base("Yeşil Apartman Sitesi", "APARTMAN", BinaKategorisi.Konut, satir, sutun,
                   950, 55, 1, Color.FromArgb(31, 97, 141))
         {
+            BoyutSatir = 2;
+            BoyutSutun = 1;
             catiIzolasyonuVar = false;
         }
 
@@ -131,6 +135,8 @@ namespace EcoGuard.Models.Yapilar
             : base("Eko-Gökdelen Rezidans", "GÖKDELEN", BinaKategorisi.Konut, satir, sutun,
                   1600, 95, 2, Color.FromArgb(52, 152, 219))
         {
+            BoyutSatir = 2;
+            BoyutSutun = 2;
             akilliCepheAktif = false;
         }
 
@@ -183,6 +189,8 @@ namespace EcoGuard.Models.Yapilar
             : base("Okul & Sağlık Merkezi", "OKUL/KLİNİK", BinaKategorisi.Hizmet, satir, sutun,
                   850, 50, 2, Color.FromArgb(14, 116, 144))
         {
+            BoyutSatir = 3;
+            BoyutSutun = 2;
         }
 
         public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -10.0 * Seviye * VerimCarpani(); }
@@ -209,6 +217,8 @@ namespace EcoGuard.Models.Yapilar
             : base("Sosyal Yaşam Parkı", "PARK", BinaKategorisi.YesilAlan, satir, sutun,
                   450, 20, 2, Color.FromArgb(39, 174, 96))
         {
+            BoyutSatir = 2;
+            BoyutSutun = 2;
             ekFidanSayisi = 0;
         }
 
@@ -240,6 +250,8 @@ namespace EcoGuard.Models.Yapilar
             : base("Geri Dönüşüm Tesisi", "DÖNÜŞÜM", BinaKategorisi.Hizmet, satir, sutun,
                   800, 45, 2, Color.FromArgb(20, 143, 119))
         {
+            BoyutSatir = 2;
+            BoyutSutun = 2;
         }
 
         public override double EnerjiDengesiHesapla(HavaDurumu hava) { return -7.0 * Seviye * VerimCarpani(); }
@@ -266,6 +278,8 @@ namespace EcoGuard.Models.Yapilar
             : base("Üretim Fabrikası", "FABRİKA", BinaKategorisi.Sanayi, satir, sutun,
                   1100, 65, 2, Color.FromArgb(100, 116, 139))
         {
+            BoyutSatir = 3;
+            BoyutSutun = 3;
             bacaFiltresiVar = false;
         }
 

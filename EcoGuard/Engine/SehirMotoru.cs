@@ -218,66 +218,62 @@ namespace EcoGuard.Engine
 
         public void DemoSehirOlustur()
         {
-            hazine.ParaYatir(16000);
+            hazine.ParaYatir(18000);
             SebekeSeviyesi = 3;
 
-            int o = (Sabitler.HARITA_SATIR - 20) / 2;
+            // 56x56 ince ızgaranın merkezinde (28,28) çoklu-kare binalara göre ferah şehir düzeni
+            int m = Sabitler.HARITA_SATIR / 2; // 28
 
-            // Çift Şeritli Ana Bulvar (haritanın tam merkezinde)
-            for (int i = 4; i <= 16; i++)
+            // Çift Şeritli Ana Bulvarlar
+            for (int i = m - 9; i <= m + 9; i++)
             {
-                araziHaritasi[10 + o, i + o] = AraziTipi.CiftSeritliYol;
-                araziHaritasi[i + o, 10 + o] = AraziTipi.CiftSeritliYol;
-            }
-            // Deniz yoksa güney ana bulvarını merkeze uyumlu uzat
-            for (int r = 17 + o; r <= 19 + o; r++)
-            {
-                araziHaritasi[r, 10 + o] = AraziTipi.CiftSeritliYol;
+                araziHaritasi[m, i] = AraziTipi.CiftSeritliYol;
+                araziHaritasi[i, m] = AraziTipi.CiftSeritliYol;
             }
 
-            // Tek Şeritli Mahalle Sokakları
-            for (int i = 6; i <= 14; i++)
+            // Tek Şeritli Çevre Sokakları (4 geniş mahalle adacığı oluşturur)
+            for (int i = m - 7; i <= m + 7; i++)
             {
-                if (araziHaritasi[6 + o, i + o] == AraziTipi.DogalYesilAlan) araziHaritasi[6 + o, i + o] = AraziTipi.TekSeritliYol;
-                if (araziHaritasi[14 + o, i + o] == AraziTipi.DogalYesilAlan) araziHaritasi[14 + o, i + o] = AraziTipi.TekSeritliYol;
-                if (araziHaritasi[i + o, 6 + o] == AraziTipi.DogalYesilAlan) araziHaritasi[i + o, 6 + o] = AraziTipi.TekSeritliYol;
-                if (araziHaritasi[i + o, 14 + o] == AraziTipi.DogalYesilAlan) araziHaritasi[i + o, 14 + o] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[m - 6, i] == AraziTipi.DogalYesilAlan) araziHaritasi[m - 6, i] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[m + 6, i] == AraziTipi.DogalYesilAlan) araziHaritasi[m + 6, i] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[i, m - 7] == AraziTipi.DogalYesilAlan) araziHaritasi[i, m - 7] = AraziTipi.TekSeritliYol;
+                if (araziHaritasi[i, m + 7] == AraziTipi.DogalYesilAlan) araziHaritasi[i, m + 7] = AraziTipi.TekSeritliYol;
             }
 
-            // Çok Katlı Apartmanlar
-            EkoApartman kule1 = new EkoApartman(7 + o, 11 + o);
+            // Sol-Üst Mahalle: Müstakil Evler (1x1), Apartman (2x1), Polis Merkezi (2x2)
+            YapiInsaEt(new MustakilEv(m - 5, m - 6), true);
+            YapiInsaEt(new MustakilEv(m - 5, m - 5), true);
+            YapiInsaEt(new MustakilEv(m - 5, m - 4), true);
+            YapiInsaEt(new MustakilEv(m - 5, m - 3), true);
+            YapiInsaEt(new MustakilEv(m - 4, m - 6), true);
+            YapiInsaEt(new MustakilEv(m - 3, m - 6), true);
+            YapiInsaEt(new EkoApartman(m - 2, m - 4), true);
+            YapiInsaEt(new PolisMerkezi(m - 2, m - 2), true);
+
+            // Sağ-Üst Mahalle: Apartmanlar (2x1), Gökdelen (2x2), İtfaiye Merkezi (2x2)
+            EkoApartman kule1 = new EkoApartman(m - 5, m + 1);
             YapiInsaEt(kule1, true);
             kule1.SeviyeAtla();
             kule1.SeviyeAtla();
 
-            EkoApartman kule2 = new EkoApartman(7 + o, 12 + o);
+            EkoApartman kule2 = new EkoApartman(m - 5, m + 3);
             YapiInsaEt(kule2, true);
             kule2.SeviyeAtla();
 
-            EkoApartman kule3 = new EkoApartman(8 + o, 12 + o);
-            YapiInsaEt(kule3, true);
+            Gokdelen gokdelen = new Gokdelen(m - 2, m + 4);
+            YapiInsaEt(gokdelen, true);
 
-            // Tek Katlı Müstakil Ev Mahallesi
-            YapiInsaEt(new MustakilEv(7 + o, 7 + o), true);
-            YapiInsaEt(new MustakilEv(7 + o, 8 + o), true);
-            YapiInsaEt(new MustakilEv(8 + o, 7 + o), true);
-            YapiInsaEt(new MustakilEv(8 + o, 8 + o), true);
+            YapiInsaEt(new ItfaiyeMerkezi(m - 2, m + 1), true);
 
-            // Okul & Sağlık Kompleksi
-            SaglikVeEgitimMerkezi hastane = new SaglikVeEgitimMerkezi(11 + o, 7 + o);
-            YapiInsaEt(hastane, true);
+            // Sol-Alt Mahalle: Okul & Sağlık (3x2), Sosyal Park (2x2), Geri Dönüşüm (2x2)
+            YapiInsaEt(new SaglikVeEgitimMerkezi(m + 1, m - 6), true);
+            YapiInsaEt(new SehirParki(m + 1, m - 3), true);
+            YapiInsaEt(new GeriDonusumMerkezi(m + 4, m - 3), true);
 
-            // Sosyal Yaşam Parkları
-            YapiInsaEt(new SehirParki(11 + o, 11 + o), true);
-            YapiInsaEt(new SehirParki(11 + o, 12 + o), true);
-            YapiInsaEt(new SehirParki(12 + o, 11 + o), true);
-
-            // Hizmet, Fabrika, Polis Merkezi, İtfaiye Merkezi ve Askeri Komutanlık
-            YapiInsaEt(new GeriDonusumMerkezi(12 + o, 8 + o), true);
-            YapiInsaEt(new SanayiTesisi(13 + o, 13 + o), true);
-            YapiInsaEt(new PolisMerkezi(9 + o, 9 + o), true);
-            YapiInsaEt(new ItfaiyeMerkezi(9 + o, 11 + o), true);
-            YapiInsaEt(new AskeriKomutanlik(12 + o, 12 + o), true);
+            // Sağ-Alt Mahalle: Sosyal Park (2x2), Askeri Komutanlık (3x3), Sanayi Tesisi (3x3)
+            YapiInsaEt(new SehirParki(m + 1, m + 1), true);
+            YapiInsaEt(new AskeriKomutanlik(m + 3, m + 1), true);
+            YapiInsaEt(new SanayiTesisi(m + 1, m + 4), true);
 
             FiloAraciEkle(new ElektrikliOtobus("EcoBus-01"));
             FiloAraciEkle(new OtonomGuvenlikDronu("GuardDrone-X1"));
@@ -818,13 +814,43 @@ namespace EcoGuard.Engine
         }
 
         /// <summary>
-        /// Şehir Parkı yoldan muaftır; diğer tüm binalar çalışmak için en az bir komşu kareden yola bağlı olmalıdır.
+        /// Şehir Parkı yoldan muaftır; diğer tüm binalar çalışmak için kapladığı tüm karelerin çevresindeki
+        /// en az bir komşu kareden yola bağlı olmalıdır.
         /// </summary>
         public bool YapiYolaBagliMi(Yapi y)
         {
             if (y == null) return false;
             if (y is SehirParki) return true;
-            return HaritaYolBaglantisiVarMi(y.Satir, y.Sutun);
+            for (int r = y.Satir; r < y.Satir + y.BoyutSatir; r++)
+            {
+                for (int c = y.Sutun; c < y.Sutun + y.BoyutSutun; c++)
+                {
+                    if (HaritaYolBaglantisiVarMi(r, c)) return true;
+                }
+            }
+            return false;
+        }
+
+        public bool AlanInsaIcinUygunMu(int satir, int sutun, int boyutSatir, int boyutSutun)
+        {
+            if (satir < 0 || sutun < 0 ||
+                satir + boyutSatir > Sabitler.HARITA_SATIR ||
+                sutun + boyutSutun > Sabitler.HARITA_SUTUN)
+            {
+                return false;
+            }
+
+            for (int r = satir; r < satir + boyutSatir; r++)
+            {
+                for (int c = sutun; c < sutun + boyutSutun; c++)
+                {
+                    if (harita[r, c] != null || YolVarMi(r, c))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
         }
 
         public void OyunHiziAyarla(int hiz)
@@ -1092,9 +1118,10 @@ namespace EcoGuard.Engine
             {
                 for (int c = 0; c < Sabitler.HARITA_SUTUN; c++)
                 {
-                    if (harita[r, c] != null)
+                    Yapi y = harita[r, c];
+                    if (y != null && y.AnaHucreMi(r, c))
                     {
-                        liste.Add(harita[r, c]);
+                        liste.Add(y);
                     }
                 }
             }
@@ -1109,10 +1136,10 @@ namespace EcoGuard.Engine
         public string YapiInsaEt(Yapi yeniYapi, bool anindaTamamla)
         {
             if (yeniYapi == null) return "Geçersiz yapı.";
-            if (harita[yeniYapi.Satir, yeniYapi.Sutun] != null)
+            if (!AlanInsaIcinUygunMu(yeniYapi.Satir, yeniYapi.Sutun, yeniYapi.BoyutSatir, yeniYapi.BoyutSutun))
             {
                 yeniYapi.YikimKaydet();
-                return "Bu parsel zaten dolu!";
+                return string.Format("Bu yapı için {0} boş arazi gerekiyor (yol veya başka bina var / sınır dışı)!", yeniYapi.BoyutMetni);
             }
 
             if (!hazine.ParaCek(yeniYapi.InsaMaliyeti))
@@ -1121,20 +1148,27 @@ namespace EcoGuard.Engine
                 return string.Format("Yetersiz bütçe! Gerekli: {0:F0} EcoTL", yeniYapi.InsaMaliyeti);
             }
 
-            araziHaritasi[yeniYapi.Satir, yeniYapi.Sutun] = AraziTipi.DogalYesilAlan;
-            yikintiSayac[yeniYapi.Satir, yeniYapi.Sutun] = 0;
             if (!anindaTamamla)
             {
                 yeniYapi.InsaatSureciniBaslat();
             }
 
-            harita[yeniYapi.Satir, yeniYapi.Sutun] = yeniYapi;
+            for (int r = yeniYapi.Satir; r < yeniYapi.Satir + yeniYapi.BoyutSatir; r++)
+            {
+                for (int c = yeniYapi.Sutun; c < yeniYapi.Sutun + yeniYapi.BoyutSutun; c++)
+                {
+                    araziHaritasi[r, c] = AraziTipi.DogalYesilAlan;
+                    yikintiSayac[r, c] = 0;
+                    harita[r, c] = yeniYapi;
+                }
+            }
+
             BinaIcinGorevAraciKaydet(yeniYapi);
 
             string mesaj = anindaTamamla
-                ? string.Format("Kuruldu: {0} ({1}) [{2},{3}]", yeniYapi.Ad, yeniYapi.Kod, yeniYapi.Satir + 1, yeniYapi.Sutun + 1)
-                : string.Format("[ŞANTİYE BAŞLADI] {0} ({1}) [{2},{3}] inşa ediliyor... (-{4:F0} EcoTL)",
-                    yeniYapi.Ad, yeniYapi.Kod, yeniYapi.Satir + 1, yeniYapi.Sutun + 1, yeniYapi.InsaMaliyeti);
+                ? string.Format("Kuruldu: {0} ({1}, {2}) [{3},{4}]", yeniYapi.Ad, yeniYapi.Kod, yeniYapi.BoyutMetni, yeniYapi.Satir + 1, yeniYapi.Sutun + 1)
+                : string.Format("[ŞANTİYE BAŞLADI] {0} ({1}, {2}) [{3},{4}] inşa ediliyor... (-{5:F0} EcoTL)",
+                    yeniYapi.Ad, yeniYapi.Kod, yeniYapi.BoyutMetni, yeniYapi.Satir + 1, yeniYapi.Sutun + 1, yeniYapi.InsaMaliyeti);
 
             GunlugeYaz(mesaj);
             MetrikleriGuncelle(false);
@@ -1199,9 +1233,19 @@ namespace EcoGuard.Engine
             double iade = y.InsaMaliyeti;
             hazine.ParaYatir(iade);
             y.YikimKaydet();
-            harita[satir, sutun] = null;
-            araziHaritasi[satir, sutun] = AraziTipi.YikilmisBinaTopragi;
-            yikintiSayac[satir, sutun] = IKI_DAKIKA_TICK;
+
+            for (int r = y.Satir; r < y.Satir + y.BoyutSatir; r++)
+            {
+                for (int c = y.Sutun; c < y.Sutun + y.BoyutSutun; c++)
+                {
+                    if (r >= 0 && r < Sabitler.HARITA_SATIR && c >= 0 && c < Sabitler.HARITA_SUTUN)
+                    {
+                        harita[r, c] = null;
+                        araziHaritasi[r, c] = AraziTipi.YikilmisBinaTopragi;
+                        yikintiSayac[r, c] = IKI_DAKIKA_TICK;
+                    }
+                }
+            }
 
             string mesaj = string.Format("[YIKIM] {0} ({1}) yıkıldı; parselde toprak/enkaz alanı kaldı (+{2:N0} EcoTL tam iade).", y.Ad, y.Kod, iade);
             GunlugeYaz(mesaj);
@@ -1917,7 +1961,13 @@ namespace EcoGuard.Engine
                             y.YanginBaslat();
                         }
 
-                        motor.harita[r, c] = y;
+                        for (int rr = r; rr < r + y.BoyutSatir && rr < Sabitler.HARITA_SATIR; rr++)
+                        {
+                            for (int cc = c; cc < c + y.BoyutSutun && cc < Sabitler.HARITA_SUTUN; cc++)
+                            {
+                                motor.harita[rr, cc] = y;
+                            }
+                        }
                         motor.BinaIcinGorevAraciKaydet(y);
                     }
                 }
