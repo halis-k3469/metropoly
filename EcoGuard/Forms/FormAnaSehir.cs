@@ -510,6 +510,11 @@ namespace EcoGuard.Forms
             {
                 x = AltMenuKartiEkle("YOL_TEK", "Tek Şeritli Yol (1×1)", "80 EcoTL", Color.FromArgb(100, 116, 139), x, false);
                 x = AltMenuKartiEkle("YOL_CIFT", "Çift Şeritli Bulvar (1×1)", "160 EcoTL", Color.FromArgb(234, 179, 8), x, false);
+                x = AltMenuKartiEkle("YOL_YON_CIFT", "Çift Yönlü Yap", "Yön İşareti", Color.FromArgb(148, 163, 184), x, false);
+                x = AltMenuKartiEkle("YOL_YON_KUZEY", "Tek Yön Kuzey ↑", "Yön İşareti", Color.FromArgb(14, 165, 233), x, false);
+                x = AltMenuKartiEkle("YOL_YON_GUNEY", "Tek Yön Güney ↓", "Yön İşareti", Color.FromArgb(14, 165, 233), x, false);
+                x = AltMenuKartiEkle("YOL_YON_DOGU", "Tek Yön Doğu →", "Yön İşareti", Color.FromArgb(14, 165, 233), x, false);
+                x = AltMenuKartiEkle("YOL_YON_BATI", "Tek Yön Batı ←", "Yön İşareti", Color.FromArgb(14, 165, 233), x, false);
             }
             else if (kategoriId == "KAT_KONUT")
             {
@@ -643,6 +648,14 @@ namespace EcoGuard.Forms
             else if (kod == "YOL_TEK")
             {
                 ModBannerGuncelle("Tek Şeritli Yol: Sağ tık basılı tutup düz hat boyunca sürükleyin · Çıkış: ESC");
+            }
+            else if (kod != null && kod.StartsWith("YOL_YON_"))
+            {
+                string yonAd = kod == "YOL_YON_KUZEY" ? "Kuzey ↑"
+                    : (kod == "YOL_YON_GUNEY" ? "Güney ↓"
+                    : (kod == "YOL_YON_DOGU" ? "Doğu →"
+                    : (kod == "YOL_YON_BATI" ? "Batı ←" : "Çift Yönlü")));
+                ModBannerGuncelle("Yön İşareti (" + yonAd + "): Tek şeritli bir yol hücresine sol tıklayın · Çıkış: ESC");
             }
             else
             {
@@ -1846,6 +1859,20 @@ namespace EcoGuard.Forms
                     {
                         OyunMesaj.Uyari(this, yolMesaj, "Yol Yapımı");
                     }
+                    ArayuzuGuncelle();
+                    return;
+                }
+
+                if (aktifInsaTuru != null && aktifInsaTuru.StartsWith("YOL_YON_"))
+                {
+                    YolYonu secilenYon = aktifInsaTuru == "YOL_YON_KUZEY" ? YolYonu.Kuzey
+                        : (aktifInsaTuru == "YOL_YON_GUNEY" ? YolYonu.Guney
+                        : (aktifInsaTuru == "YOL_YON_DOGU" ? YolYonu.Dogu
+                        : (aktifInsaTuru == "YOL_YON_BATI" ? YolYonu.Bati : YolYonu.CiftYonlu)));
+                    string yonMesaj = motor.YolYonuAyarla(r, c, secilenYon);
+                    seciliSatir = r;
+                    seciliSutun = c;
+                    lblHaritaModBilgi.Text = yonMesaj;
                     ArayuzuGuncelle();
                     return;
                 }

@@ -146,8 +146,8 @@ namespace EcoGuard.Models.Araclar
                 return;
             }
 
-            // 90ms bazlı eski hızları (itfaiye 0.28, polis 0.20) saniye cinsine çevir
-            float hizSaniyede = (Tip == GorevAraciTipi.ItfaiyeKamyonu) ? (0.28f / 0.090f) : (0.20f / 0.090f);
+            // İtfaiye acil araç olduğu için hızlı (3.11 birim/sn); polis devriyesi normal şehir aracı hızında (0.68 birim/sn)
+            float hizSaniyede = (Tip == GorevAraciTipi.ItfaiyeKamyonu) ? (0.28f / 0.090f) : 0.68f;
             kareIlerlemesi += hizSaniyede * deltaTime;
 
             while (kareIlerlemesi >= 1.0f && rotaIndeksi < aktifRota.Count - 1)

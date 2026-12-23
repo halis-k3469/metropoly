@@ -26,6 +26,7 @@ namespace EcoGuard.Engine
 
         private Yapi[,] harita;
         private AraziTipi[,] araziHaritasi;
+        private YolYonu[,] yolYonuHaritasi;
         private int[,] yikintiSayac;
         private HazineHesabi hazine;
         private BelediyeBaskani baskan;
@@ -135,6 +136,7 @@ namespace EcoGuard.Engine
 
             this.harita = new Yapi[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.araziHaritasi = new AraziTipi[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
+            this.yolYonuHaritasi = new YolYonu[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.yikintiSayac = new int[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.rnd = new Random();
             this.Zorluk = zorluk;
@@ -796,6 +798,80 @@ namespace EcoGuard.Engine
             return araziHaritasi[satir, sutun];
         }
 
+        public YolYonu YolYonuGetir(int satir, int sutun)
+        {
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return YolYonu.CiftYonlu;
+            return yolYonuHaritasi[satir, sutun];
+        }
+
+        /// <summary>
+        /// Mevcut bir tek şeritli yol hücresine çift yönlü veya tek yönlü trafik işareti atar.
+        /// (Çift şeritli bulvarlar zaten kendi şeridinde çift yönlü çalışır.)
+        /// </summary>
+        public string YolYonuAyarla(int satir, int sutun, YolYonu yon)
+        {
+            if (!YolVarMi(satir, sutun))
+            {
+                return "Yön işareti yalnızca yol olan bir parsele eklenebilir.";
+            }
+            if (AraziTipiGetir(satir, sutun) == AraziTipi.CiftSeritliYol)
+            {
+                return "Çift şeritli bulvar zaten iki yönlü şeritlidir; yön işareti yalnızca tek şeritli yollara uygulanır.";
+            }
+            yolYonuHaritasi[satir, sutun] = yon;
+            string yonMetin = yon == YolYonu.CiftYonlu ? "Çift Yönlü"
+                : (yon == YolYonu.Kuzey ? "Tek Yön (Kuzey ↑)"
+                : (yon == YolYonu.Guney ? "Tek Yön (Güney ↓)"
+                : (yon == YolYonu.Dogu ? "Tek Yön (Doğu →)" : "Tek Yön (Batı ←)")));
+            GunlugeYaz(string.Format("[YOL YÖNÜ] [{0},{1}] → {2}", satir + 1, sutun + 1, yonMetin));
+            return string.Format("Yol yönü güncellendi: {0}", yonMetin);
+        }
+
+        /// <summary>
+        /// (kaynakR, kaynakC) -> (hedefR, hedefC) geçişinin tek şeritli + tek yönlü yol kurallarına
+        /// uygun olup olmadığını döner. Çift şeritli bulvarlar kısıtlanmaz.
+        /// </summary>
+        public bool YolGecisiUygunMu(int kaynakR, int kaynakC, int hedefR, int hedefC)
+        {
+            if (!YolVarMi(hedefR, hedefC)) return false;
+
+            int dr = hedefR - kaynakR;
+            int dc = hedefC - kaynakC;
+
+            if (AraziTipiGetir(kaynakR, kaynakC) == AraziTipi.TekSeritliYol)
+            {
+                YolYonu kaynakYon = YolYonuGetir(kaynakR, kaynakC);
+                if (kaynakYon != YolYonu.CiftYonlu && !YonVektoruEslesirMi(kaynakYon, dr, dc))
+                {
+                    return false;
+                }
+            }
+
+            if (AraziTipiGetir(hedefR, hedefC) == AraziTipi.TekSeritliYol)
+            {
+                YolYonu hedefYon = YolYonuGetir(hedefR, hedefC);
+                if (hedefYon != YolYonu.CiftYonlu && !YonVektoruEslesirMi(hedefYon, dr, dc))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool YonVektoruEslesirMi(YolYonu yon, int dr, int dc)
+        {
+            switch (yon)
+            {
+                case YolYonu.Kuzey: return dr == -1 && dc == 0;
+                case YolYonu.Guney: return dr == 1 && dc == 0;
+                case YolYonu.Dogu: return dr == 0 && dc == 1;
+                case YolYonu.Bati: return dr == 0 && dc == -1;
+                default: return true;
+            }
+        }
+
         public bool YolVarMi(int satir, int sutun)
         {
             AraziTipi tip = AraziTipiGetir(satir, sutun);
@@ -1036,6 +1112,7 @@ namespace EcoGuard.Engine
             string yolAdi = (tip == AraziTipi.CiftSeritliYol) ? "Çift Şeritli Bulvar" : "Tek Şeritli Yol";
 
             araziHaritasi[satir, sutun] = AraziTipi.YikilmisBinaTopragi;
+            yolYonuHaritasi[satir, sutun] = YolYonu.CiftYonlu;
             yikintiSayac[satir, sutun] = IKI_DAKIKA_TICK;
             hazine.ParaYatir(iade);
             string mesaj = string.Format("[YOL SİLİNDİ] {0} kaldırıldı; toprak zemin kaldı [{1},{2}] (+{3:N0} EcoTL tam iade).",
@@ -1820,6 +1897,10 @@ namespace EcoGuard.Engine
                     if (araziHaritasi[r, c] != AraziTipi.DogalYesilAlan)
                     {
                         sb.AppendLine(string.Format("ARAZI|{0}|{1}|{2}", r, c, (int)araziHaritasi[r, c]));
+                        if (yolYonuHaritasi[r, c] != YolYonu.CiftYonlu)
+                        {
+                            sb.AppendLine(string.Format("ARAZI_YON|{0}|{1}|{2}", r, c, (int)yolYonuHaritasi[r, c]));
+                        }
                     }
                 }
             }
@@ -1933,6 +2014,15 @@ namespace EcoGuard.Engine
                         {
                             motor.yikintiSayac[r, c] = IKI_DAKIKA_TICK;
                         }
+                    }
+                }
+                else if (motor != null && p[0] == "ARAZI_YON" && p.Length >= 4)
+                {
+                    int r = int.Parse(p[1]);
+                    int c = int.Parse(p[2]);
+                    if (r >= 0 && r < Sabitler.HARITA_SATIR && c >= 0 && c < Sabitler.HARITA_SUTUN)
+                    {
+                        motor.yolYonuHaritasi[r, c] = (YolYonu)int.Parse(p[3]);
                     }
                 }
                 else if (motor != null && p[0] == "YAPI" && p.Length >= 9)
