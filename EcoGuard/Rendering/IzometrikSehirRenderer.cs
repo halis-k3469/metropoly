@@ -1489,6 +1489,9 @@ namespace EcoGuard.Rendering
             if (y is AskeriKomutanlik) return 28f + y.Seviye * 6f;
             if (y is PolisMerkezi) return 30f + (y.Seviye - 1) * 5f;
             if (y is SaglikVeEgitimMerkezi) return 34f + (y.Seviye - 1) * 6f;
+            if (y is IsMerkezi) return 44f + (y.Seviye - 1) * 7f;
+            if (y is Ticarethane) return 22f + (y.Seviye - 1) * 4f;
+            if (y is SanayiAtolyesi) return 20f + (y.Seviye - 1) * 4f;
             if (y is SanayiTesisi) return 24f + y.Seviye * 5f;
             if (y is GeriDonusumMerkezi) return 20f + y.Seviye * 4f;
             if (y is SuPompasi) return 20f + y.Seviye * 4f;
@@ -2989,6 +2992,18 @@ namespace EcoGuard.Rendering
                                 g, bacaUst, Zoom, AnimasyonAdimi,
                                 b.Satir * 31 + b.Sutun, motor.MevcutGunZamani);
                         }
+                        else if (b is SanayiAtolyesi && !b.DevreDisiMi && OyunAyarlari.Grafik != GrafikKalitesi.Dusuk)
+                        {
+                            float atolyeDuvarUst = 14f + Math.Min(10f, (b.BoyutSatir + b.BoyutSutun - 2) * 1.4f) + (b.Seviye - 1) * 3.5f;
+                            PointF bacaUst = IzometrikNokta(
+                                item.Satir + b.BoyutSatir * 0.24f,
+                                item.Sutun + b.BoyutSutun * 0.78f,
+                                atolyeDuvarUst + 17f,
+                                kokX, kokY);
+                            AtmosferEfektRenderer.FabrikaDumanCiz(
+                                g, bacaUst, Zoom, AnimasyonAdimi,
+                                b.Satir * 31 + b.Sutun + 17, motor.MevcutGunZamani);
+                        }
                         if (b.YanginVarMi)
                         {
                             BinaYanginEfektiCiz(g, b, item.Satir, item.Sutun, kokX, kokY);
@@ -3648,6 +3663,21 @@ namespace EcoGuard.Rendering
                 else if (y is GeriDonusumMerkezi)
                 {
                     GorselAtikDeposuCiz(g, y, gr, gc, kokX, kokY);
+                }
+                else if (y is Ticarethane)
+                {
+                    binaOlcekAktif = false;
+                    GorselTicarethaneCiz(g, (Ticarethane)y, gr, gc, kokX, kokY);
+                }
+                else if (y is IsMerkezi)
+                {
+                    binaOlcekAktif = false;
+                    GorselIsMerkeziCiz(g, (IsMerkezi)y, gr, gc, kokX, kokY);
+                }
+                else if (y is SanayiAtolyesi)
+                {
+                    binaOlcekAktif = false;
+                    GorselSanayiAtolyesiCiz(g, (SanayiAtolyesi)y, gr, gc, kokX, kokY);
                 }
                 else if (y is SuPompasi)
                 {
@@ -4722,6 +4752,397 @@ namespace EcoGuard.Rendering
                 Color.FromArgb(92, 148, 198), Color.FromArgb(68, 122, 172), Color.FromArgb(48, 96, 140));
             IzometrikKutuCiz(g, kokX, kokY, gr + 0.82f, gc + 0.68f, gr + 0.92f, gc + 0.78f, 0f, 3.8f,
                 Color.FromArgb(196, 108, 96), Color.FromArgb(172, 86, 76), Color.FromArgb(138, 66, 58));
+        }
+
+        /// <summary>
+        /// GÖRSEL: Ticarethane (Küçük/Orta Dükkan & Mağaza) — gerçek BoyutSatir x BoyutSutun tabanına tam oturur.
+        /// Renkli çizgili tente, geniş cam vitrin, ışıklı tabela, gece yanan iç ışıklar ve çatı klima ünitesi.
+        /// </summary>
+        private void GorselTicarethaneCiz(Graphics g, Ticarethane y, int gr, int gc, float kokX, float kokY)
+        {
+            float h = Math.Max(1, y.BoyutSatir);
+            float w = Math.Max(1, y.BoyutSutun);
+            float r0 = gr + 0.08f, r1 = gr + h - 0.08f;
+            float c0 = gc + 0.08f, c1 = gc + w - 0.08f;
+
+            int hash = ParselHash(y.Satir, y.Sutun, 43);
+            Color[] tentePalet = new Color[]
+            {
+                Color.FromArgb(220, 62, 62),
+                Color.FromArgb(14, 148, 136),
+                Color.FromArgb(37, 99, 235),
+                Color.FromArgb(217, 119, 6)
+            };
+            Color tenteAna = tentePalet[hash % tentePalet.Length];
+            Color tenteKoyu = Color.FromArgb(Math.Max(0, tenteAna.R - 36), Math.Max(0, tenteAna.G - 36), Math.Max(0, tenteAna.B - 36));
+            Color tenteAcik = Color.FromArgb(Math.Min(255, tenteAna.R + 40), Math.Min(255, tenteAna.G + 40), Math.Min(255, tenteAna.B + 40));
+
+            Color duvarUst = Color.FromArgb(245, 236, 220);
+            Color duvarSol = Color.FromArgb(238, 225, 204);
+            Color duvarSag = Color.FromArgb(204, 189, 166);
+            Color parapetUst = Color.FromArgb(214, 204, 190);
+
+            bool gece = (aktifGunZamani == GunZamani.Gece);
+            bool aksam = (aktifGunZamani == GunZamani.Aksam);
+            Color vitrinRenk = gece
+                ? Color.FromArgb(255, 236, 140)
+                : (aksam ? Color.FromArgb(253, 208, 116) : Color.FromArgb(128, 196, 226));
+            Color tabelaRenk = gece
+                ? Color.FromArgb(255, 248, 196)
+                : (y.VitrinOptimizasyonuVar ? Color.FromArgb(110, 231, 183) : tenteAcik);
+
+            float yuk = 18.0f + Math.Min(16.0f, (h + w - 2.0f) * 2.2f) + (y.Seviye - 1) * 4.5f;
+
+            // 1) Kaldırım / dükkan önü taş platform (gerçek parsel boyutuna tam oturur)
+            IzometrikKutuCiz(g, kokX, kokY, gr + 0.02f, gc + 0.02f, gr + h - 0.02f, gc + w - 0.02f, 0f, 1.5f,
+                Color.FromArgb(218, 214, 204), Color.FromArgb(190, 186, 178), Color.FromArgb(160, 156, 148));
+
+            // 2) Ana dükkan gövdesi
+            IzometrikKutuCiz(g, kokX, kokY, r0, c0, r1, c1, 1.5f, yuk, duvarUst, duvarSol, duvarSag);
+
+            // 3) Çatı parapet bordürü ve küçük klima dış ünitesi
+            IzometrikKutuCiz(g, kokX, kokY, r0 - 0.02f, c0 - 0.02f, r1 + 0.02f, c1 + 0.02f, yuk, yuk + 2.0f,
+                parapetUst, Color.FromArgb(192, 180, 162), Color.FromArgb(160, 148, 132));
+            if (Zoom >= 0.45f)
+            {
+                float kr0 = r0 + (r1 - r0) * 0.22f;
+                float kc0 = c0 + (c1 - c0) * 0.22f;
+                float kBoy = Math.Min(0.45f, (r1 - r0) * 0.28f);
+                IzometrikKutuCiz(g, kokX, kokY, kr0, kc0, kr0 + kBoy, kc0 + kBoy, yuk + 2.0f, yuk + 5.2f,
+                    Color.FromArgb(218, 224, 232), Color.FromArgb(182, 190, 200), Color.FromArgb(148, 156, 168));
+            }
+
+            // 4) Geniş zemin kat cam vitrin ve ışıklı tabela (her iki görünür cephede)
+            bool rPosGorunur = (camCos - camSin) >= 0f;
+            bool cPosGorunur = (camCos + camSin) >= 0f;
+            float rYuz = rPosGorunur ? r1 : r0;
+            float cYuz = cPosGorunur ? c1 : c0;
+            float vitrinAlt = 2.6f;
+            float vitrinUst = Math.Min(yuk - 6.0f, 10.5f);
+
+            int vitrinBolme = Math.Max(1, (int)Math.Round(w));
+            int vitrinBolmeR = Math.Max(1, (int)Math.Round(h));
+
+            using (Brush camB = new SolidBrush(vitrinRenk))
+            using (Brush cerceveB = new SolidBrush(Color.FromArgb(52, 62, 74)))
+            using (Brush tabB = new SolidBrush(tabelaRenk))
+            using (Pen cerceveP = new Pen(Color.FromArgb(72, 82, 96), Math.Max(0.8f, 1.1f * Zoom)))
+            {
+                // R cephesi vitrin
+                for (int i = 0; i < vitrinBolme; i++)
+                {
+                    float tc0 = c0 + 0.10f + (c1 - c0 - 0.20f) * (i / (float)vitrinBolme) + 0.03f;
+                    float tc1 = c0 + 0.10f + (c1 - c0 - 0.20f) * ((i + 1) / (float)vitrinBolme) - 0.03f;
+                    if (tc1 <= tc0) continue;
+                    PointF[] vit = new PointF[]
+                    {
+                        IzometrikNokta(rYuz, tc0, vitrinUst, kokX, kokY),
+                        IzometrikNokta(rYuz, tc1, vitrinUst, kokX, kokY),
+                        IzometrikNokta(rYuz, tc1, vitrinAlt, kokX, kokY),
+                        IzometrikNokta(rYuz, tc0, vitrinAlt, kokX, kokY)
+                    };
+                    g.FillPolygon(camB, vit);
+                    g.DrawPolygon(cerceveP, vit);
+                }
+
+                // C cephesi vitrin
+                for (int i = 0; i < vitrinBolmeR; i++)
+                {
+                    float tr0 = r0 + 0.10f + (r1 - r0 - 0.20f) * (i / (float)vitrinBolmeR) + 0.03f;
+                    float tr1 = r0 + 0.10f + (r1 - r0 - 0.20f) * ((i + 1) / (float)vitrinBolmeR) - 0.03f;
+                    if (tr1 <= tr0) continue;
+                    PointF[] vit = new PointF[]
+                    {
+                        IzometrikNokta(tr0, cYuz, vitrinUst, kokX, kokY),
+                        IzometrikNokta(tr1, cYuz, vitrinUst, kokX, kokY),
+                        IzometrikNokta(tr1, cYuz, vitrinAlt, kokX, kokY),
+                        IzometrikNokta(tr0, cYuz, vitrinAlt, kokX, kokY)
+                    };
+                    g.FillPolygon(camB, vit);
+                    g.DrawPolygon(cerceveP, vit);
+                }
+
+                // Işıklı tabela bandı (R cephesi)
+                float tabAlt = vitrinUst + 2.6f;
+                float tabUst = Math.Min(yuk - 1.2f, tabAlt + 3.0f);
+                if (tabUst > tabAlt + 0.8f)
+                {
+                    PointF[] tabBack = new PointF[]
+                    {
+                        IzometrikNokta(rYuz, c0 + 0.12f, tabUst + 0.3f, kokX, kokY),
+                        IzometrikNokta(rYuz, c1 - 0.12f, tabUst + 0.3f, kokX, kokY),
+                        IzometrikNokta(rYuz, c1 - 0.12f, tabAlt - 0.3f, kokX, kokY),
+                        IzometrikNokta(rYuz, c0 + 0.12f, tabAlt - 0.3f, kokX, kokY)
+                    };
+                    PointF[] tabOn = new PointF[]
+                    {
+                        IzometrikNokta(rYuz, c0 + 0.17f, tabUst, kokX, kokY),
+                        IzometrikNokta(rYuz, c1 - 0.17f, tabUst, kokX, kokY),
+                        IzometrikNokta(rYuz, c1 - 0.17f, tabAlt, kokX, kokY),
+                        IzometrikNokta(rYuz, c0 + 0.17f, tabAlt, kokX, kokY)
+                    };
+                    g.FillPolygon(cerceveB, tabBack);
+                    g.FillPolygon(tabB, tabOn);
+                }
+            }
+
+            // 5) Renkli çizgili dükkan tentesi (R ve C cephelerine taşan saçak)
+            float disR = rPosGorunur ? 0.10f : -0.10f;
+            float disC = cPosGorunur ? 0.10f : -0.10f;
+            float tenteUstZ = vitrinUst + 2.2f;
+            float tenteAltZ = vitrinUst + 0.1f;
+            int seritSayisiR = Math.Max(3, (int)Math.Round(w * 3f));
+            int seritSayisiC = Math.Max(3, (int)Math.Round(h * 3f));
+
+            using (Brush anaB = new SolidBrush(tenteAna))
+            using (Brush beyazB = new SolidBrush(Color.FromArgb(248, 250, 252)))
+            using (Brush beyazKoyuB = new SolidBrush(Color.FromArgb(226, 232, 240)))
+            using (Brush koyuB = new SolidBrush(tenteKoyu))
+            using (Pen kenarP = new Pen(Color.FromArgb(65, 15, 23, 42), 0.7f))
+            {
+                for (int i = 0; i < seritSayisiR; i++)
+                {
+                    float tc0 = c0 + 0.04f + (c1 - c0 - 0.08f) * (i / (float)seritSayisiR);
+                    float tc1 = c0 + 0.04f + (c1 - c0 - 0.08f) * ((i + 1) / (float)seritSayisiR);
+                    PointF[] serit = new PointF[]
+                    {
+                        IzometrikNokta(rYuz, tc0, tenteUstZ, kokX, kokY),
+                        IzometrikNokta(rYuz, tc1, tenteUstZ, kokX, kokY),
+                        IzometrikNokta(rYuz + disR, tc1, tenteAltZ, kokX, kokY),
+                        IzometrikNokta(rYuz + disR, tc0, tenteAltZ, kokX, kokY)
+                    };
+                    g.FillPolygon((i % 2 == 0) ? anaB : beyazB, serit);
+                    if (i == 0 || i == seritSayisiR - 1) g.DrawPolygon(kenarP, serit);
+                }
+
+                for (int i = 0; i < seritSayisiC; i++)
+                {
+                    float tr0 = r0 + 0.04f + (r1 - r0 - 0.08f) * (i / (float)seritSayisiC);
+                    float tr1 = r0 + 0.04f + (r1 - r0 - 0.08f) * ((i + 1) / (float)seritSayisiC);
+                    PointF[] serit = new PointF[]
+                    {
+                        IzometrikNokta(tr0, cYuz, tenteUstZ, kokX, kokY),
+                        IzometrikNokta(tr1, cYuz, tenteUstZ, kokX, kokY),
+                        IzometrikNokta(tr1, cYuz + disC, tenteAltZ, kokX, kokY),
+                        IzometrikNokta(tr0, cYuz + disC, tenteAltZ, kokX, kokY)
+                    };
+                    g.FillPolygon((i % 2 == 0) ? koyuB : beyazKoyuB, serit);
+                    if (i == 0 || i == seritSayisiC - 1) g.DrawPolygon(kenarP, serit);
+                }
+            }
+
+            // 6) Üst kat pencereleri (seviye >= 2 veya büyük parselde)
+            if (yuk > vitrinUst + 9.0f)
+            {
+                int ustKatSayisi = Math.Max(1, (int)Math.Floor((yuk - (vitrinUst + 6.5f)) / 7.0f));
+                int pencereSutun = Math.Max(2, (int)Math.Round(Math.Max(w, h) * 1.5f));
+                CephePencereleriCiz(g, kokX, kokY, r0, c0, r1, c1, vitrinUst + 6.0f, yuk - 1.5f,
+                    ustKatSayisi, pencereSutun, Color.FromArgb(124, 178, 206));
+            }
+        }
+
+        /// <summary>
+        /// GÖRSEL: İş Merkezi / Ticaret Plazası — gerçek BoyutSatir x BoyutSutun tabanına tam oturur.
+        /// Granit podyum, çok katlı mavi cam cephe, kademeli üst kat, çatı bahçesi + klima üniteleri ve gece ışıkları.
+        /// </summary>
+        private void GorselIsMerkeziCiz(Graphics g, IsMerkezi y, int gr, int gc, float kokX, float kokY)
+        {
+            float h = Math.Max(1, y.BoyutSatir);
+            float w = Math.Max(1, y.BoyutSutun);
+            float pR0 = gr + 0.04f, pR1 = gr + h - 0.04f;
+            float pC0 = gc + 0.04f, pC1 = gc + w - 0.04f;
+
+            float padR = Math.Min(0.28f, h * 0.10f);
+            float padC = Math.Min(0.28f, w * 0.10f);
+            float r0 = gr + padR, r1 = gr + h - padR;
+            float c0 = gc + padC, c1 = gc + w - padC;
+
+            float podyumYuk = 3.0f;
+            float lobiYuk = 11.5f;
+            float anaYuk = 38.0f + Math.Min(32.0f, (h + w - 2.0f) * 4.2f) + (y.Seviye - 1) * 9.0f;
+            float ustKatYuk = anaYuk + 10.0f;
+
+            bool gece = (aktifGunZamani == GunZamani.Gece);
+            Color camSol = gece ? Color.FromArgb(46, 68, 98) : Color.FromArgb(92, 152, 198);
+            Color camSag = gece ? Color.FromArgb(34, 52, 78) : Color.FromArgb(64, 118, 166);
+            Color kolonUst = Color.FromArgb(226, 232, 240);
+
+            // 1) Granit plaza podyumu
+            IzometrikKutuCiz(g, kokX, kokY, pR0, pC0, pR1, pC1, 0f, podyumYuk,
+                Color.FromArgb(212, 218, 226), Color.FromArgb(174, 182, 194), Color.FromArgb(142, 152, 166));
+
+            // 2) Giriş lobisi cam kaide
+            IzometrikKutuCiz(g, kokX, kokY, r0 - 0.02f, c0 - 0.02f, r1 + 0.02f, c1 + 0.02f, podyumYuk, lobiYuk,
+                Color.FromArgb(204, 214, 226),
+                gece ? Color.FromArgb(250, 226, 134) : Color.FromArgb(118, 178, 212),
+                gece ? Color.FromArgb(214, 188, 98) : Color.FromArgb(88, 142, 178));
+
+            // Giriş cam kanopi
+            bool rPosGorunur = (camCos - camSin) >= 0f;
+            float kMidC = (c0 + c1) * 0.5f;
+            float kYari = Math.Min(0.45f, (c1 - c0) * 0.28f);
+            float krA = rPosGorunur ? r1 : r0 - 0.14f;
+            float krB = rPosGorunur ? r1 + 0.14f : r0;
+            IzometrikKutuCiz(g, kokX, kokY, krA, kMidC - kYari, krB, kMidC + kYari, lobiYuk - 1.5f, lobiYuk - 0.2f,
+                Color.FromArgb(186, 230, 253), Color.FromArgb(125, 211, 252), Color.FromArgb(56, 189, 248));
+
+            // 3) Ana çok katlı cam plaza kulesi
+            IzometrikKutuCiz(g, kokX, kokY, r0, c0, r1, c1, lobiYuk, anaYuk, kolonUst, camSol, camSag);
+
+            // Çok katlı pencere ızgarası (gece sıcak/parlak ofis ışıkları)
+            int katSayisi = Math.Max(4, (int)Math.Round((anaYuk - lobiYuk) / 7.5f));
+            int pencereSutun = Math.Max(2, (int)Math.Round(Math.Max(h, w) * 1.8f));
+            CephePencereleriCiz(g, kokX, kokY, r0, c0, r1, c1, lobiYuk + 1.0f, anaYuk - 1.0f,
+                katSayisi, pencereSutun, Color.FromArgb(168, 218, 248));
+
+            // 4) Işıklı taç şeridi
+            Color tacRenk = y.AkilliIklimlendirmeVar
+                ? Color.FromArgb(52, 211, 153)
+                : (gece ? Color.FromArgb(56, 189, 248) : Color.FromArgb(203, 213, 225));
+            IzometrikKutuCiz(g, kokX, kokY, r0 - 0.015f, c0 - 0.015f, r1 + 0.015f, c1 + 0.015f, anaYuk - 1.4f, anaYuk + 1.2f,
+                kolonUst, tacRenk, Color.FromArgb(Math.Max(0, tacRenk.R - 30), Math.Max(0, tacRenk.G - 30), Math.Max(0, tacRenk.B - 30)));
+
+            // 5) Kademeli çatı katı + yeşil çatı bahçesi + klima üniteleri
+            float icR = (r1 - r0) * 0.16f;
+            float icC = (c1 - c0) * 0.16f;
+            // Çatı teras yeşilliği (eko bahçe şeridi)
+            IzometrikKutuCiz(g, kokX, kokY, r0 + icR * 0.35f, c0 + icC * 0.35f, r1 - icR * 0.35f, c1 - icC * 0.35f, anaYuk + 1.2f, anaYuk + 2.3f,
+                Color.FromArgb(74, 178, 96), Color.FromArgb(54, 148, 76), Color.FromArgb(42, 120, 62));
+
+            // Üst ofis / mekanik çekirdek
+            IzometrikKutuCiz(g, kokX, kokY, r0 + icR, c0 + icC, r1 - icR, c1 - icC, anaYuk + 2.3f, ustKatYuk,
+                Color.FromArgb(236, 242, 248), Color.FromArgb(196, 210, 224), Color.FromArgb(156, 172, 188));
+            CephePencereleriCiz(g, kokX, kokY, r0 + icR, c0 + icC, r1 - icR, c1 - icC, anaYuk + 3.0f, ustKatYuk - 1.0f,
+                1, Math.Max(2, pencereSutun - 1), Color.FromArgb(186, 230, 253));
+
+            // Çatı klima dış üniteleri (çift HVAC)
+            if (Zoom >= 0.45f)
+            {
+                float cUz = Math.Min(0.32f, (r1 - r0 - 2f * icR) * 0.34f);
+                IzometrikKutuCiz(g, kokX, kokY, r0 + icR + 0.04f, c0 + icC + 0.04f, r0 + icR + 0.04f + cUz, c0 + icC + 0.04f + cUz, ustKatYuk, ustKatYuk + 3.8f,
+                    Color.FromArgb(218, 224, 232), Color.FromArgb(176, 186, 198), Color.FromArgb(142, 152, 166));
+                if (w >= 2.0f && h >= 2.0f)
+                {
+                    IzometrikKutuCiz(g, kokX, kokY, r1 - icR - cUz - 0.04f, c0 + icC + 0.04f, r1 - icR - 0.04f, c0 + icC + 0.04f + cUz, ustKatYuk, ustKatYuk + 3.4f,
+                        Color.FromArgb(218, 224, 232), Color.FromArgb(176, 186, 198), Color.FromArgb(142, 152, 166));
+                }
+
+                // İnce çatı anteni + gece kırmızı ikaz ışığı
+                PointF antenDip = IzometrikNokta(r0 + icR + 0.14f, c1 - icC - 0.14f, ustKatYuk, kokX, kokY);
+                PointF antenUst = new PointF(antenDip.X, antenDip.Y - 12f * Zoom);
+                using (Pen ap = new Pen(Color.FromArgb(148, 163, 184), Math.Max(1.1f, 1.5f * Zoom)))
+                {
+                    g.DrawLine(ap, antenDip, antenUst);
+                }
+                if (gece && (AnimasyonAdimi / 8) % 2 == 0)
+                {
+                    using (Brush ikaz = new SolidBrush(Color.FromArgb(239, 68, 68)))
+                    {
+                        float ir = Math.Max(1.8f, 2.4f * Zoom);
+                        g.FillEllipse(ikaz, antenUst.X - ir, antenUst.Y - ir, ir * 2f, ir * 2f);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// GÖRSEL: Sanayi Atölyesi (Orta/Hafif Üretim) — gerçek BoyutSatir x BoyutSutun tabanına tam oturur.
+        /// Beton saha, testere dişli (sawtooth) ışıklıklı çatı, geniş yükleme kapısı, çatı klima, baca ve HEPA filtre şeridi.
+        /// </summary>
+        private void GorselSanayiAtolyesiCiz(Graphics g, SanayiAtolyesi y, int gr, int gc, float kokX, float kokY)
+        {
+            float h = Math.Max(1, y.BoyutSatir);
+            float w = Math.Max(1, y.BoyutSutun);
+            float r0 = gr + 0.08f, r1 = gr + h - 0.18f;
+            float c0 = gc + 0.08f, c1 = gc + w - 0.12f;
+
+            float duvarAltH = 6.5f;
+            float duvarUstH = 14.0f + Math.Min(10.0f, (h + w - 2.0f) * 1.4f) + (y.Seviye - 1) * 3.5f;
+
+            // 1) Beton endüstriyel saha zemini
+            IzometrikKutuCiz(g, kokX, kokY, gr + 0.02f, gc + 0.02f, gr + h - 0.02f, gc + w - 0.02f, 0f, 1.5f,
+                Color.FromArgb(182, 186, 192), Color.FromArgb(156, 160, 168), Color.FromArgb(132, 136, 144));
+
+            // 2) Alt tuğla/antrasit subasman + üst oluklu açık gri çelik gövde
+            IzometrikKutuCiz(g, kokX, kokY, r0, c0, r1, c1, 1.5f, duvarAltH,
+                Color.FromArgb(156, 118, 98), Color.FromArgb(168, 116, 94), Color.FromArgb(134, 92, 74));
+            IzometrikKutuCiz(g, kokX, kokY, r0, c0, r1, c1, duvarAltH, duvarUstH,
+                Color.FromArgb(186, 192, 200), Color.FromArgb(204, 210, 218), Color.FromArgb(164, 172, 182));
+
+            // 3) Ön yükleme kapısı (sarı güvenlik çerçeveli kepenk)
+            float kapiGen = Math.Min(0.85f, (c1 - c0) * 0.42f);
+            float kMidC = c0 + (c1 - c0) * 0.48f;
+            IzometrikKutuCiz(g, kokX, kokY, r1 - 0.02f, kMidC - kapiGen * 0.55f, r1 + 0.04f, kMidC + kapiGen * 0.55f, 1.5f, Math.Min(10.5f, duvarUstH - 2.0f),
+                Color.FromArgb(245, 158, 11), Color.FromArgb(234, 179, 8), Color.FromArgb(180, 120, 8));
+            IzometrikKutuCiz(g, kokX, kokY, r1, kMidC - kapiGen * 0.46f, r1 + 0.05f, kMidC + kapiGen * 0.46f, 1.5f, Math.Min(9.4f, duvarUstH - 3.0f),
+                Color.FromArgb(71, 85, 105), Color.FromArgb(51, 65, 85), Color.FromArgb(30, 41, 59));
+
+            // 4) Testere dişli (sawtooth) ışıklıklı endüstriyel çatı
+            int bolmeSayisi = Math.Max(2, Math.Min(5, (int)Math.Round(h * 1.4f)));
+            float bolmeR = (r1 - r0) / bolmeSayisi;
+            float catiTepe = duvarUstH + 5.8f;
+            Color camIsik = (aktifGunZamani == GunZamani.Gece)
+                ? Color.FromArgb(254, 240, 138)
+                : Color.FromArgb(124, 162, 186);
+
+            using (Brush catiB = new SolidBrush(Color.FromArgb(148, 156, 168)))
+            using (Brush camB = new SolidBrush(camIsik))
+            using (Pen kenarP = new Pen(Color.FromArgb(82, 92, 104), 0.9f))
+            {
+                for (int i = 0; i < bolmeSayisi; i++)
+                {
+                    float br0 = r0 + i * bolmeR;
+                    float br1 = br0 + bolmeR * 0.96f;
+                    PointF[] egim = new PointF[]
+                    {
+                        IzometrikNokta(br0, c0, duvarUstH, kokX, kokY),
+                        IzometrikNokta(br0, c1, duvarUstH, kokX, kokY),
+                        IzometrikNokta(br1, c1, catiTepe, kokX, kokY),
+                        IzometrikNokta(br1, c0, catiTepe, kokX, kokY)
+                    };
+                    PointF[] camBant = new PointF[]
+                    {
+                        IzometrikNokta(br0 + bolmeR * 0.25f, c0 + 0.06f, duvarUstH + 1.8f, kokX, kokY),
+                        IzometrikNokta(br0 + bolmeR * 0.25f, c1 - 0.06f, duvarUstH + 1.8f, kokX, kokY),
+                        IzometrikNokta(br1 - bolmeR * 0.12f, c1 - 0.06f, catiTepe - 0.7f, kokX, kokY),
+                        IzometrikNokta(br1 - bolmeR * 0.12f, c0 + 0.06f, catiTepe - 0.7f, kokX, kokY)
+                    };
+                    g.FillPolygon(catiB, egim);
+                    g.DrawPolygon(kenarP, egim);
+                    g.FillPolygon(camB, camBant);
+                }
+            }
+
+            // 5) Arka sağ köşede endüstriyel baca (duman noktasıyla birebir aynı koordinat!)
+            float bacaMr = gr + h * 0.24f;
+            float bacaMc = gc + w * 0.78f;
+            float bacaYari = Math.Min(0.11f, Math.Min(h, w) * 0.055f);
+            float bacaUstZ = duvarUstH + 17.0f;
+            IzometrikKutuCiz(g, kokX, kokY,
+                bacaMr - bacaYari, bacaMc - bacaYari, bacaMr + bacaYari, bacaMc + bacaYari,
+                duvarUstH - 2.0f, bacaUstZ,
+                Color.FromArgb(148, 156, 168), Color.FromArgb(196, 200, 206), Color.FromArgb(148, 152, 160));
+
+            // HEPA filtre takıldıysa yeşil eko-filtre başlık, değilse klasik turuncu-kırmızı ikaz şeridi
+            Color seritUst = y.HepaFiltreVar ? Color.FromArgb(52, 211, 153) : Color.FromArgb(234, 88, 12);
+            Color seritKoyu = y.HepaFiltreVar ? Color.FromArgb(16, 148, 112) : Color.FromArgb(180, 62, 16);
+            IzometrikKutuCiz(g, kokX, kokY,
+                bacaMr - bacaYari - 0.01f, bacaMc - bacaYari - 0.01f, bacaMr + bacaYari + 0.01f, bacaMc + bacaYari + 0.01f,
+                bacaUstZ - 3.6f, bacaUstZ - 0.6f,
+                seritUst, seritUst, seritKoyu);
+
+            // 6) Çatı klima / havalandırma kutusu ve ön avluda ahşap kasa paleti
+            if (Zoom >= 0.45f)
+            {
+                float kr0 = r0 + (r1 - r0) * 0.14f;
+                float kc0 = c0 + (c1 - c0) * 0.16f;
+                float kBoy = Math.Min(0.32f, Math.Min(r1 - r0, c1 - c0) * 0.24f);
+                IzometrikKutuCiz(g, kokX, kokY, kr0, kc0, kr0 + kBoy, kc0 + kBoy, catiTepe - 0.4f, catiTepe + 3.0f,
+                    Color.FromArgb(218, 224, 232), Color.FromArgb(182, 190, 200), Color.FromArgb(148, 156, 168));
+
+                IzometrikKutuCiz(g, kokX, kokY, gr + h - 0.16f, gc + 0.12f, gr + h - 0.05f, gc + 0.26f, 1.5f, 4.8f,
+                    Color.FromArgb(204, 168, 114), Color.FromArgb(178, 142, 92), Color.FromArgb(146, 114, 70));
+            }
         }
 
         // =========================================================================

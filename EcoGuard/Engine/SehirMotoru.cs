@@ -2541,6 +2541,9 @@ namespace EcoGuard.Engine
             if (y is GeriDonusumMerkezi) return "DONUSUM";
             if (y is SuPompasi) return "SU_POMPASI";
             if (y is RuzgarTurbini) return "TURBIN";
+            if (y is Ticarethane) return "TICARET";
+            if (y is IsMerkezi) return "IS_MERKEZI";
+            if (y is SanayiAtolyesi) return "ATOLYE";
             if (y is SanayiTesisi) return "FABRIKA";
             if (y is PolisMerkezi) return "POLIS";
             if (y is ItfaiyeMerkezi) return "ITFAIYE";
@@ -2560,6 +2563,9 @@ namespace EcoGuard.Engine
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
                 case "SU_POMPASI": return new SuPompasi(r, c);
                 case "TURBIN": return new RuzgarTurbini(r, c);
+                case "TICARET": return new Ticarethane(r, c);
+                case "IS_MERKEZI": return new IsMerkezi(r, c);
+                case "ATOLYE": return new SanayiAtolyesi(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
                 case "ITFAIYE": return new ItfaiyeMerkezi(r, c);

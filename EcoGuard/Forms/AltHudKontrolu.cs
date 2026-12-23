@@ -145,10 +145,11 @@ namespace EcoGuard.Forms
             butonlar.Add(new HudButon { Id = "INCELE", Etiket = "Gezin / Seç", Aciklama = "İnceleme Modu: Haritada gezinin ve binaları seçin", VurguRenk = Color.FromArgb(226, 232, 240), KategoriMi = false });
             butonlar.Add(new HudButon { Id = "KAT_YOL", Etiket = "Yollar", Aciklama = "Yol Araçları: Tek Şeritli Yol ve Çift Şeritli Bulvar", VurguRenk = Color.FromArgb(148, 163, 184), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "KAT_KONUT", Etiket = "Konutlar", Aciklama = "Konut Yapıları: Müstakil Ev, Eko Apartman, Gökdelen", VurguRenk = Color.FromArgb(56, 189, 248), KategoriMi = true });
+            butonlar.Add(new HudButon { Id = "KAT_TICARET", Etiket = "Ticaret", Aciklama = "Ticaret Yapıları: Ticarethane ve İş Merkezi", VurguRenk = Color.FromArgb(45, 212, 191), KategoriMi = true });
+            butonlar.Add(new HudButon { Id = "FABRIKA", Etiket = "Sanayi", Aciklama = "Sanayi Yapıları: Sanayi Atölyesi ve Büyük Fabrika", VurguRenk = Color.FromArgb(251, 146, 60), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "KAT_ALTYAPI", Etiket = "Enerji & Ekoloji", Aciklama = "Altyapı: Şebeke, Boru, Su Pompası, Türbin ve Geri Dönüşüm", VurguRenk = Color.FromArgb(250, 204, 21), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "OKUL", Etiket = "Okul & Sağlık (3×2)", Aciklama = "Sağlık ve Eğitim Merkezi İnşa Et (3×2 · 850 EcoTL)", VurguRenk = Color.FromArgb(96, 165, 250), KategoriMi = false });
             butonlar.Add(new HudButon { Id = "PARK", Etiket = "Park & Doğa (2×2)", Aciklama = "Sosyal Yaşam Parkı İnşa Et (2×2 · 450 EcoTL)", VurguRenk = Color.FromArgb(74, 222, 128), KategoriMi = false });
-            butonlar.Add(new HudButon { Id = "FABRIKA", Etiket = "Sanayi (3×3)", Aciklama = "Üretim Fabrikası İnşa Et (3×3 · 1100 EcoTL)", VurguRenk = Color.FromArgb(251, 146, 60), KategoriMi = false });
             butonlar.Add(new HudButon { Id = "KAT_GUVENLIK", Etiket = "Güvenlik", Aciklama = "Güvenlik & Acil: Polis, İtfaiye, Askeri ve Olay Testi", VurguRenk = Color.FromArgb(248, 113, 113), KategoriMi = true });
             butonlar.Add(new HudButon { Id = "SIL", Etiket = "Yık / Buldozer", Aciklama = "Yık / Kaldır Modu: Bina veya yolu sil (%100 iade)", VurguRenk = Color.FromArgb(239, 68, 68), KategoriMi = false });
         }
@@ -444,6 +445,8 @@ namespace EcoGuard.Forms
             if (b.Id == aktifAracKodu) return true;
             if (b.Id == "KAT_YOL" && (aktifAracKodu == "YOL_TEK" || aktifAracKodu == "YOL_CIFT")) return true;
             if (b.Id == "KAT_KONUT" && (aktifAracKodu == "EV" || aktifAracKodu == "APARTMAN" || aktifAracKodu == "GOKDELEN")) return true;
+            if (b.Id == "KAT_TICARET" && (aktifAracKodu == "TICARET" || aktifAracKodu == "IS_MERKEZI")) return true;
+            if (b.Id == "FABRIKA" && (aktifAracKodu == "ATOLYE" || aktifAracKodu == "FABRIKA")) return true;
             if (b.Id == "KAT_ALTYAPI" && aktifAracKodu == "DONUSUM") return true;
             if (b.Id == "KAT_GUVENLIK" && (aktifAracKodu == "POLIS" || aktifAracKodu == "ITFAIYE" || aktifAracKodu == "ASKERI")) return true;
             return false;
@@ -578,6 +581,24 @@ namespace EcoGuard.Forms
                         g.FillPolygon(cb, cati);
                         g.FillRectangle(gb, cx - 6, cy - 1, 12, 8);
                         g.FillRectangle(kb, cx - 2, cy + 3, 4, 4);
+                    }
+                }
+                else if (id == "KAT_TICARET")
+                {
+                    // Mağaza / dükkan ikonu (çizgili tente + cam vitrin)
+                    using (SolidBrush govde = new SolidBrush(Color.FromArgb(226, 232, 240)))
+                    using (SolidBrush cam = new SolidBrush(Color.FromArgb(56, 189, 248)))
+                    using (SolidBrush tente1 = new SolidBrush(Color.FromArgb(20, 184, 166)))
+                    using (SolidBrush tente2 = new SolidBrush(Color.FromArgb(248, 250, 252)))
+                    using (SolidBrush kapi = new SolidBrush(Color.FromArgb(15, 118, 110)))
+                    {
+                        g.FillRectangle(govde, cx - 6, cy - 2, 12, 9);
+                        g.FillRectangle(cam, cx - 4, cy + 1, 5, 4);
+                        g.FillRectangle(kapi, cx + 2, cy + 1, 3, 6);
+                        g.FillRectangle(tente1, cx - 8, cy - 6, 4, 4);
+                        g.FillRectangle(tente2, cx - 4, cy - 6, 4, 4);
+                        g.FillRectangle(tente1, cx, cy - 6, 4, 4);
+                        g.FillRectangle(tente2, cx + 4, cy - 6, 4, 4);
                     }
                 }
                 else if (id == "KAT_ALTYAPI")

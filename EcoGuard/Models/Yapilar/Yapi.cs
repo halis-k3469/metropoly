@@ -98,6 +98,9 @@ namespace EcoGuard.Models.Yapilar
                 case "POLIS": boyutSatir = 2; boyutSutun = 2; break;
                 case "ITFAIYE": boyutSatir = 2; boyutSutun = 2; break;
                 case "GOKDELEN": boyutSatir = 2; boyutSutun = 2; break;
+                case "TICARET": boyutSatir = 1; boyutSutun = 1; break;
+                case "IS_MERKEZI": boyutSatir = 2; boyutSutun = 2; break;
+                case "ATOLYE": boyutSatir = 2; boyutSutun = 2; break;
                 case "OKUL": boyutSatir = 3; boyutSutun = 2; break;
                 case "FABRIKA": boyutSatir = 3; boyutSutun = 3; break;
                 case "ASKERI": boyutSatir = 3; boyutSutun = 3; break;

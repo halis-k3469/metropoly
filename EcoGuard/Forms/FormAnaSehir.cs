@@ -84,6 +84,8 @@ namespace EcoGuard.Forms
         // Cities: Skylines II tarzı modern alt HUD, açılır kategori şeridi ve yüzer bina kartı
         private AltHudKontrolu altHud;
         private Panel pnlKategoriAltMenu;
+        private string acikAltMenuKategoriId;
+        private bool altMenuIcindenSecildi;
         private Label lblUstModBanner;
         private Panel pnlSeciliBinaKarti;
         private Label lblKartBaslik;
@@ -561,10 +563,12 @@ namespace EcoGuard.Forms
         {
             if (string.IsNullOrEmpty(kategoriId))
             {
+                acikAltMenuKategoriId = null;
                 pnlKategoriAltMenu.Visible = false;
                 return;
             }
 
+            acikAltMenuKategoriId = kategoriId;
             pnlKategoriAltMenu.Controls.Clear();
             int x = 10;
 
@@ -594,6 +598,16 @@ namespace EcoGuard.Forms
                 x = AltMenuKartiEkle("SU_POMPASI", "Su Pompası (1×1)", "600 EcoTL", Color.FromArgb(2, 132, 199), x, false);
                 x = AltMenuKartiEkle("TURBIN", "Rüzgar Türbini (1×1)", "650 EcoTL", Color.FromArgb(56, 189, 248), x, false);
                 x = AltMenuKartiEkle("DONUSUM", "Geri Dönüşüm (2×2)", "800 EcoTL", Color.FromArgb(34, 197, 94), x, false);
+            }
+            else if (kategoriId == "KAT_TICARET")
+            {
+                x = AltMenuKartiEkle("TICARET", "Ticarethane (1×1)", "520 EcoTL", Color.FromArgb(56, 189, 248), x, false);
+                x = AltMenuKartiEkle("IS_MERKEZI", "İş Merkezi (2×2)", "1450 EcoTL", Color.FromArgb(59, 130, 246), x, false);
+            }
+            else if (kategoriId == "FABRIKA")
+            {
+                x = AltMenuKartiEkle("ATOLYE", "Sanayi Atölyesi (2×2)", "780 EcoTL", Color.FromArgb(245, 158, 11), x, false);
+                x = AltMenuKartiEkle("FABRIKA", "Büyük Fabrika (3×3)", "1100 EcoTL", Color.FromArgb(234, 88, 12), x, false);
             }
             else if (kategoriId == "KAT_GUVENLIK")
             {
@@ -659,7 +673,15 @@ namespace EcoGuard.Forms
         {
             Button b = (Button)sender;
             string kod = b.Tag.ToString();
-            AltHud_AracSecildi(kod);
+            altMenuIcindenSecildi = true;
+            try
+            {
+                AltHud_AracSecildi(kod);
+            }
+            finally
+            {
+                altMenuIcindenSecildi = false;
+            }
             if (altHud != null && !string.IsNullOrEmpty(altHud.AktifKategoriId))
             {
                 AltHud_KategoriSecildi(altHud.AktifKategoriId);
@@ -684,7 +706,10 @@ namespace EcoGuard.Forms
                 case "DONUSUM": return "Geri Dönüşüm (800 EcoTL)";
                 case "SU_POMPASI": return "Su Pompa İstasyonu (600 EcoTL)";
                 case "TURBIN": return "Rüzgar Türbini (650 EcoTL — Yükseklerde güçlü rüzgar!)";
-                case "FABRIKA": return "Sanayi Tesisi (1200 EcoTL)";
+                case "TICARET": return "Ticarethane (520 EcoTL)";
+                case "IS_MERKEZI": return "İş Merkezi (1450 EcoTL)";
+                case "ATOLYE": return "Sanayi Atölyesi (780 EcoTL)";
+                case "FABRIKA": return "Büyük Fabrika (1100 EcoTL)";
                 case "POLIS": return "Polis Merkezi (1000 EcoTL)";
                 case "ITFAIYE": return "İtfaiye Merkezi (900 EcoTL)";
                 case "ASKERI": return "Askeri Komutanlık (1500 EcoTL)";
@@ -699,6 +724,23 @@ namespace EcoGuard.Forms
                 aktifInsaTuru = null;
                 if (pnlKategoriAltMenu != null) pnlKategoriAltMenu.Visible = false;
                 ModBannerGuncelle(null);
+                ArayuzuGuncelle();
+                return;
+            }
+
+            if (kod == "FABRIKA" && !altMenuIcindenSecildi)
+            {
+                if (pnlKategoriAltMenu != null && pnlKategoriAltMenu.Visible && acikAltMenuKategoriId == "FABRIKA")
+                {
+                    pnlKategoriAltMenu.Visible = false;
+                    acikAltMenuKategoriId = null;
+                    if (altHud != null) altHud.AktifKategoriId = null;
+                }
+                else
+                {
+                    if (altHud != null) altHud.AktifKategoriId = "FABRIKA";
+                    AltHud_KategoriSecildi("FABRIKA");
+                }
                 ArayuzuGuncelle();
                 return;
             }
@@ -731,7 +773,7 @@ namespace EcoGuard.Forms
             }
             else
             {
-                if (kod == "OKUL" || kod == "PARK" || kod == "FABRIKA")
+                if (kod == "OKUL" || kod == "PARK")
                 {
                     if (pnlKategoriAltMenu != null) pnlKategoriAltMenu.Visible = false;
                 }
@@ -1953,6 +1995,9 @@ namespace EcoGuard.Forms
                 case "EV":
                 case "APARTMAN":
                 case "GOKDELEN":
+                case "TICARET":
+                case "IS_MERKEZI":
+                case "ATOLYE":
                 case "FABRIKA":
                 case "PARK":
                 case "DONUSUM":
@@ -2524,6 +2569,9 @@ namespace EcoGuard.Forms
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
                 case "SU_POMPASI": return new SuPompasi(r, c);
                 case "TURBIN": return new RuzgarTurbini(r, c);
+                case "TICARET": return new Ticarethane(r, c);
+                case "IS_MERKEZI": return new IsMerkezi(r, c);
+                case "ATOLYE": return new SanayiAtolyesi(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
                 case "ITFAIYE": return new ItfaiyeMerkezi(r, c);

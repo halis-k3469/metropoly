@@ -340,16 +340,21 @@ namespace EcoGuard.Engine
                 else if (tip == BolgeTipi.Ticaret && TicaretTalep > 5)
                 {
                     if (motor.AlanInsaIcinUygunMu(r, c, 2, 2))
-                        yeni = new GeriDonusumMerkezi(r, c);
+                        yeni = new IsMerkezi(r, c);
+                    else if (motor.AlanInsaIcinUygunMu(r, c, 1, 1))
+                        yeni = new Ticarethane(r, c);
                 }
                 else if (tip == BolgeTipi.Sanayi && SanayiTalep > 5)
                 {
                     if (motor.AlanInsaIcinUygunMu(r, c, 3, 3))
                         yeni = new SanayiTesisi(r, c);
+                    else if (motor.AlanInsaIcinUygunMu(r, c, 2, 2))
+                        yeni = new SanayiAtolyesi(r, c);
                 }
 
                 if (yeni != null && motor.Butce >= yeni.InsaMaliyeti * 1.1)
                 {
+                    yeni.BoyutVeMaliyetAyarla(yeni.BoyutSatir, yeni.BoyutSutun);
                     motor.YapiInsaEt(yeni, false);
                     insaEdilen++;
                 }
@@ -379,17 +384,18 @@ namespace EcoGuard.Engine
                 }
                 else if (parsel.Tip == BolgeTipi.Ticaret && TicaretTalep > 5)
                 {
-                    if (alan >= 6) dinamik = new SaglikVeEgitimMerkezi(pR, pC);
-                    else dinamik = new GeriDonusumMerkezi(pR, pC);
+                    if (alan >= 4) dinamik = new IsMerkezi(pR, pC);
+                    else dinamik = new Ticarethane(pR, pC);
                 }
                 else if (parsel.Tip == BolgeTipi.Sanayi && SanayiTalep > 5)
                 {
-                    dinamik = new SanayiTesisi(pR, pC);
+                    if (alan >= 6) dinamik = new SanayiTesisi(pR, pC);
+                    else dinamik = new SanayiAtolyesi(pR, pC);
                 }
 
                 if (dinamik != null)
                 {
-                    dinamik.BoyutAyarla(pH, pW);
+                    dinamik.BoyutVeMaliyetAyarla(pH, pW);
                     return dinamik;
                 }
             }
@@ -407,12 +413,12 @@ namespace EcoGuard.Engine
 
                     Yapi alt = null;
                     if (parsel.Tip == BolgeTipi.Konut && KonutTalep > 5) alt = new MustakilEv(r, c);
-                    else if (parsel.Tip == BolgeTipi.Ticaret && TicaretTalep > 5) alt = new GeriDonusumMerkezi(r, c);
-                    else if (parsel.Tip == BolgeTipi.Sanayi && SanayiTalep > 5) alt = new SanayiTesisi(r, c);
+                    else if (parsel.Tip == BolgeTipi.Ticaret && TicaretTalep > 5) alt = new Ticarethane(r, c);
+                    else if (parsel.Tip == BolgeTipi.Sanayi && SanayiTalep > 5) alt = new SanayiAtolyesi(r, c);
 
                     if (alt != null)
                     {
-                        alt.BoyutAyarla(1, 1);
+                        alt.BoyutVeMaliyetAyarla(1, 1);
                         return alt;
                     }
                 }
