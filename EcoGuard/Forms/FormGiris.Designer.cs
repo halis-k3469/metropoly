@@ -103,10 +103,10 @@ namespace EcoGuard.Forms
             this.lblEkipBilgi.Text = "Nesne Yönelimli Programlama I — Final Projesi";
             this.lblEkipBilgi.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
-            // pnlYeniSehirForm
+            // pnlYeniSehirForm (Oyunvari koyu lacivert-altın armalı Belediye Başkanı Girişi kartı)
             // 
-            this.pnlYeniSehirForm.BackColor = System.Drawing.Color.FromArgb(245, 248, 250);
-            this.pnlYeniSehirForm.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.pnlYeniSehirForm.BackColor = System.Drawing.Color.FromArgb(20, 38, 52);
+            this.pnlYeniSehirForm.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.pnlYeniSehirForm.Controls.Add(this.lblHata);
             this.pnlYeniSehirForm.Controls.Add(this.btnGeri);
             this.pnlYeniSehirForm.Controls.Add(this.btnYeniSehir);
@@ -123,80 +123,78 @@ namespace EcoGuard.Forms
             this.pnlYeniSehirForm.Controls.Add(this.lblKullanici);
             this.pnlYeniSehirForm.Controls.Add(this.lblFormAltBaslik);
             this.pnlYeniSehirForm.Controls.Add(this.lblFormBaslik);
-            this.pnlYeniSehirForm.Location = new System.Drawing.Point(220, 46);
+            this.pnlYeniSehirForm.Location = new System.Drawing.Point(250, 30);
             this.pnlYeniSehirForm.Name = "pnlYeniSehirForm";
-            this.pnlYeniSehirForm.Size = new System.Drawing.Size(520, 468);
+            this.pnlYeniSehirForm.Size = new System.Drawing.Size(460, 500);
             this.pnlYeniSehirForm.TabIndex = 1;
             this.pnlYeniSehirForm.Visible = false;
             // 
-            // lblFormBaslik
+            // lblFormBaslik (üst arma Paint içinde çizildiği için gizli uyumluluk etiketi)
             // 
-            this.lblFormBaslik.Font = new System.Drawing.Font("Segoe UI", 18F, System.Drawing.FontStyle.Bold);
-            this.lblFormBaslik.ForeColor = System.Drawing.Color.FromArgb(15, 39, 46);
-            this.lblFormBaslik.Location = new System.Drawing.Point(34, 20);
             this.lblFormBaslik.Name = "lblFormBaslik";
-            this.lblFormBaslik.Size = new System.Drawing.Size(452, 34);
-            this.lblFormBaslik.TabIndex = 0;
-            this.lblFormBaslik.Text = "Yeni Şehir Kur";
+            this.lblFormBaslik.Visible = false;
             // 
             // lblFormAltBaslik
             // 
-            this.lblFormAltBaslik.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.lblFormAltBaslik.ForeColor = System.Drawing.Color.FromArgb(100, 116, 139);
-            this.lblFormAltBaslik.Location = new System.Drawing.Point(36, 54);
             this.lblFormAltBaslik.Name = "lblFormAltBaslik";
-            this.lblFormAltBaslik.Size = new System.Drawing.Size(450, 20);
-            this.lblFormAltBaslik.TabIndex = 1;
-            this.lblFormAltBaslik.Text = "Belediye başkanı hesabını ve şehir ayarlarını gir.";
+            this.lblFormAltBaslik.Visible = false;
             // 
             // lblKullanici
             // 
+            this.lblKullanici.BackColor = System.Drawing.Color.Transparent;
             this.lblKullanici.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblKullanici.ForeColor = System.Drawing.Color.FromArgb(52, 73, 94);
-            this.lblKullanici.Location = new System.Drawing.Point(36, 90);
+            this.lblKullanici.ForeColor = System.Drawing.Color.FromArgb(226, 238, 248);
+            this.lblKullanici.Location = new System.Drawing.Point(34, 108);
             this.lblKullanici.Name = "lblKullanici";
             this.lblKullanici.Size = new System.Drawing.Size(340, 20);
             this.lblKullanici.TabIndex = 2;
-            this.lblKullanici.Text = "Başkan Kullanıcı Adı (En az 5 karakter):";
+            this.lblKullanici.Text = "Başkan Kullanıcı Adı (En az 5 karakter)";
             // 
             // txtKullaniciAdi
             // 
-            this.txtKullaniciAdi.Font = new System.Drawing.Font("Segoe UI", 10.5F);
-            this.txtKullaniciAdi.Location = new System.Drawing.Point(36, 113);
+            this.txtKullaniciAdi.BackColor = System.Drawing.Color.FromArgb(30, 50, 68);
+            this.txtKullaniciAdi.BorderStyle = System.Windows.Forms.BorderStyle.None;
+            this.txtKullaniciAdi.Font = new System.Drawing.Font("Segoe UI", 11.5F, System.Drawing.FontStyle.Bold);
+            this.txtKullaniciAdi.ForeColor = System.Drawing.Color.White;
+            this.txtKullaniciAdi.Location = new System.Drawing.Point(74, 141);
             this.txtKullaniciAdi.Name = "txtKullaniciAdi";
-            this.txtKullaniciAdi.Size = new System.Drawing.Size(446, 26);
+            this.txtKullaniciAdi.Size = new System.Drawing.Size(340, 22);
             this.txtKullaniciAdi.TabIndex = 3;
             // 
             // lblSifre
             // 
+            this.lblSifre.BackColor = System.Drawing.Color.Transparent;
             this.lblSifre.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblSifre.ForeColor = System.Drawing.Color.FromArgb(52, 73, 94);
-            this.lblSifre.Location = new System.Drawing.Point(36, 149);
+            this.lblSifre.ForeColor = System.Drawing.Color.FromArgb(226, 238, 248);
+            this.lblSifre.Location = new System.Drawing.Point(34, 182);
             this.lblSifre.Name = "lblSifre";
             this.lblSifre.Size = new System.Drawing.Size(260, 20);
             this.lblSifre.TabIndex = 4;
-            this.lblSifre.Text = "Yönetim Şifresi:";
+            this.lblSifre.Text = "Yönetim Şifresi";
             // 
             // txtSifre
             // 
-            this.txtSifre.Font = new System.Drawing.Font("Segoe UI", 10.5F);
-            this.txtSifre.Location = new System.Drawing.Point(36, 172);
+            this.txtSifre.BackColor = System.Drawing.Color.FromArgb(30, 50, 68);
+            this.txtSifre.BorderStyle = System.Windows.Forms.BorderStyle.None;
+            this.txtSifre.Font = new System.Drawing.Font("Segoe UI", 11.5F, System.Drawing.FontStyle.Bold);
+            this.txtSifre.ForeColor = System.Drawing.Color.White;
+            this.txtSifre.Location = new System.Drawing.Point(74, 215);
             this.txtSifre.Name = "txtSifre";
             this.txtSifre.PasswordChar = '●';
-            this.txtSifre.Size = new System.Drawing.Size(392, 26);
+            this.txtSifre.Size = new System.Drawing.Size(296, 22);
             this.txtSifre.TabIndex = 5;
             // 
             // btnSifreGoster
             // 
-            this.btnSifreGoster.BackColor = System.Drawing.Color.FromArgb(226, 232, 240);
+            this.btnSifreGoster.BackColor = System.Drawing.Color.FromArgb(42, 68, 90);
             this.btnSifreGoster.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnSifreGoster.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(148, 163, 184);
+            this.btnSifreGoster.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(100, 148, 178);
             this.btnSifreGoster.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnSifreGoster.Font = new System.Drawing.Font("Segoe UI Symbol", 10F, System.Drawing.FontStyle.Bold);
-            this.btnSifreGoster.ForeColor = System.Drawing.Color.FromArgb(30, 41, 59);
-            this.btnSifreGoster.Location = new System.Drawing.Point(434, 171);
+            this.btnSifreGoster.ForeColor = System.Drawing.Color.FromArgb(226, 240, 250);
+            this.btnSifreGoster.Location = new System.Drawing.Point(382, 206);
             this.btnSifreGoster.Name = "btnSifreGoster";
-            this.btnSifreGoster.Size = new System.Drawing.Size(48, 28);
+            this.btnSifreGoster.Size = new System.Drawing.Size(44, 38);
             this.btnSifreGoster.TabIndex = 6;
             this.btnSifreGoster.Text = "◉";
             this.btnSifreGoster.UseVisualStyleBackColor = false;
@@ -204,79 +202,88 @@ namespace EcoGuard.Forms
             // 
             // lblSifreKurali
             // 
-            this.lblSifreKurali.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Italic);
-            this.lblSifreKurali.ForeColor = System.Drawing.Color.FromArgb(100, 116, 139);
-            this.lblSifreKurali.Location = new System.Drawing.Point(36, 202);
+            this.lblSifreKurali.BackColor = System.Drawing.Color.Transparent;
+            this.lblSifreKurali.Font = new System.Drawing.Font("Segoe UI", 8F, System.Drawing.FontStyle.Italic);
+            this.lblSifreKurali.ForeColor = System.Drawing.Color.FromArgb(148, 180, 202);
+            this.lblSifreKurali.Location = new System.Drawing.Point(34, 248);
             this.lblSifreKurali.Name = "lblSifreKurali";
-            this.lblSifreKurali.Size = new System.Drawing.Size(446, 18);
+            this.lblSifreKurali.Size = new System.Drawing.Size(394, 16);
             this.lblSifreKurali.TabIndex = 7;
             this.lblSifreKurali.Text = "Kural: En az 1 büyük harf (A-Z) ve en az 1 rakam (0-9) içermelidir.";
             // 
             // lblSehirAdi
             // 
+            this.lblSehirAdi.BackColor = System.Drawing.Color.Transparent;
             this.lblSehirAdi.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblSehirAdi.ForeColor = System.Drawing.Color.FromArgb(52, 73, 94);
-            this.lblSehirAdi.Location = new System.Drawing.Point(36, 230);
+            this.lblSehirAdi.ForeColor = System.Drawing.Color.FromArgb(226, 238, 248);
+            this.lblSehirAdi.Location = new System.Drawing.Point(34, 272);
             this.lblSehirAdi.Name = "lblSehirAdi";
             this.lblSehirAdi.Size = new System.Drawing.Size(260, 20);
             this.lblSehirAdi.TabIndex = 8;
-            this.lblSehirAdi.Text = "Kurulacak Şehir Adı:";
+            this.lblSehirAdi.Text = "Kurulacak Şehir Adı";
             // 
             // txtSehirAdi
             // 
-            this.txtSehirAdi.Font = new System.Drawing.Font("Segoe UI", 10.5F);
-            this.txtSehirAdi.Location = new System.Drawing.Point(36, 253);
+            this.txtSehirAdi.BackColor = System.Drawing.Color.FromArgb(30, 50, 68);
+            this.txtSehirAdi.BorderStyle = System.Windows.Forms.BorderStyle.None;
+            this.txtSehirAdi.Font = new System.Drawing.Font("Segoe UI", 11.5F, System.Drawing.FontStyle.Bold);
+            this.txtSehirAdi.ForeColor = System.Drawing.Color.White;
+            this.txtSehirAdi.Location = new System.Drawing.Point(74, 305);
             this.txtSehirAdi.Name = "txtSehirAdi";
-            this.txtSehirAdi.Size = new System.Drawing.Size(446, 26);
+            this.txtSehirAdi.Size = new System.Drawing.Size(296, 22);
             this.txtSehirAdi.TabIndex = 9;
             this.txtSehirAdi.Text = "YeşilUfuk";
             // 
-            // lblZorluk
+            // btnOrnekDoldur (sihirli değnek tarzı örnek doldurma butonu)
             // 
-            this.lblZorluk.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblZorluk.ForeColor = System.Drawing.Color.FromArgb(52, 73, 94);
-            this.lblZorluk.Location = new System.Drawing.Point(36, 291);
-            this.lblZorluk.Name = "lblZorluk";
-            this.lblZorluk.Size = new System.Drawing.Size(220, 20);
-            this.lblZorluk.TabIndex = 10;
-            this.lblZorluk.Text = "Simülasyon Zorluğu:";
-            // 
-            // cmbZorluk
-            // 
-            this.cmbZorluk.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.cmbZorluk.Font = new System.Drawing.Font("Segoe UI", 10F);
-            this.cmbZorluk.Location = new System.Drawing.Point(36, 315);
-            this.cmbZorluk.Name = "cmbZorluk";
-            this.cmbZorluk.Size = new System.Drawing.Size(266, 25);
-            this.cmbZorluk.TabIndex = 11;
-            // 
-            // btnOrnekDoldur
-            // 
-            this.btnOrnekDoldur.BackColor = System.Drawing.Color.FromArgb(226, 232, 240);
+            this.btnOrnekDoldur.BackColor = System.Drawing.Color.FromArgb(42, 68, 90);
             this.btnOrnekDoldur.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnOrnekDoldur.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(148, 163, 184);
+            this.btnOrnekDoldur.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(217, 179, 98);
             this.btnOrnekDoldur.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnOrnekDoldur.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this.btnOrnekDoldur.ForeColor = System.Drawing.Color.FromArgb(30, 41, 59);
-            this.btnOrnekDoldur.Location = new System.Drawing.Point(314, 313);
+            this.btnOrnekDoldur.Font = new System.Drawing.Font("Segoe UI Symbol", 11F, System.Drawing.FontStyle.Bold);
+            this.btnOrnekDoldur.ForeColor = System.Drawing.Color.FromArgb(253, 230, 138);
+            this.btnOrnekDoldur.Location = new System.Drawing.Point(382, 296);
             this.btnOrnekDoldur.Name = "btnOrnekDoldur";
-            this.btnOrnekDoldur.Size = new System.Drawing.Size(168, 29);
-            this.btnOrnekDoldur.TabIndex = 12;
-            this.btnOrnekDoldur.Text = "Örnek Giriş Doldur";
+            this.btnOrnekDoldur.Size = new System.Drawing.Size(44, 38);
+            this.btnOrnekDoldur.TabIndex = 10;
+            this.btnOrnekDoldur.Text = "✦";
             this.btnOrnekDoldur.UseVisualStyleBackColor = false;
             this.btnOrnekDoldur.Click += new System.EventHandler(this.btnOrnekDoldur_Click);
             // 
+            // lblZorluk
+            // 
+            this.lblZorluk.BackColor = System.Drawing.Color.Transparent;
+            this.lblZorluk.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
+            this.lblZorluk.ForeColor = System.Drawing.Color.FromArgb(226, 238, 248);
+            this.lblZorluk.Location = new System.Drawing.Point(34, 344);
+            this.lblZorluk.Name = "lblZorluk";
+            this.lblZorluk.Size = new System.Drawing.Size(220, 20);
+            this.lblZorluk.TabIndex = 11;
+            this.lblZorluk.Text = "Simülasyon Zorluğu";
+            // 
+            // cmbZorluk
+            // 
+            this.cmbZorluk.BackColor = System.Drawing.Color.FromArgb(30, 50, 68);
+            this.cmbZorluk.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbZorluk.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.cmbZorluk.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
+            this.cmbZorluk.ForeColor = System.Drawing.Color.White;
+            this.cmbZorluk.Location = new System.Drawing.Point(34, 368);
+            this.cmbZorluk.Name = "cmbZorluk";
+            this.cmbZorluk.Size = new System.Drawing.Size(392, 25);
+            this.cmbZorluk.TabIndex = 12;
+            // 
             // btnGeri
             // 
-            this.btnGeri.BackColor = System.Drawing.Color.FromArgb(226, 232, 240);
+            this.btnGeri.BackColor = System.Drawing.Color.FromArgb(44, 68, 88);
             this.btnGeri.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnGeri.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(148, 163, 184);
+            this.btnGeri.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(120, 158, 184);
             this.btnGeri.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnGeri.Font = new System.Drawing.Font("Segoe UI", 10.5F, System.Drawing.FontStyle.Bold);
-            this.btnGeri.ForeColor = System.Drawing.Color.FromArgb(30, 41, 59);
-            this.btnGeri.Location = new System.Drawing.Point(36, 362);
+            this.btnGeri.ForeColor = System.Drawing.Color.FromArgb(226, 240, 250);
+            this.btnGeri.Location = new System.Drawing.Point(34, 412);
             this.btnGeri.Name = "btnGeri";
-            this.btnGeri.Size = new System.Drawing.Size(140, 44);
+            this.btnGeri.Size = new System.Drawing.Size(118, 46);
             this.btnGeri.TabIndex = 13;
             this.btnGeri.Text = "← Geri";
             this.btnGeri.UseVisualStyleBackColor = false;
@@ -284,29 +291,33 @@ namespace EcoGuard.Forms
             // 
             // btnYeniSehir
             // 
-            this.btnYeniSehir.BackColor = System.Drawing.Color.FromArgb(34, 165, 91);
+            this.btnYeniSehir.BackColor = System.Drawing.Color.FromArgb(38, 178, 92);
             this.btnYeniSehir.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnYeniSehir.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(22, 101, 52);
+            this.btnYeniSehir.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(134, 239, 172);
+            this.btnYeniSehir.FlatAppearance.BorderSize = 2;
+            this.btnYeniSehir.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(48, 202, 108);
             this.btnYeniSehir.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnYeniSehir.Font = new System.Drawing.Font("Segoe UI", 11F, System.Drawing.FontStyle.Bold);
+            this.btnYeniSehir.Font = new System.Drawing.Font("Segoe UI", 12F, System.Drawing.FontStyle.Bold);
             this.btnYeniSehir.ForeColor = System.Drawing.Color.White;
-            this.btnYeniSehir.Location = new System.Drawing.Point(190, 362);
+            this.btnYeniSehir.Location = new System.Drawing.Point(164, 412);
             this.btnYeniSehir.Name = "btnYeniSehir";
-            this.btnYeniSehir.Size = new System.Drawing.Size(292, 44);
+            this.btnYeniSehir.Size = new System.Drawing.Size(262, 46);
             this.btnYeniSehir.TabIndex = 14;
-            this.btnYeniSehir.Text = "Şehri Kur ve Başlat";
+            this.btnYeniSehir.Text = "OYUNA GİR  •  BAŞLA";
             this.btnYeniSehir.UseVisualStyleBackColor = false;
             this.btnYeniSehir.Click += new System.EventHandler(this.btnYeniSehir_Click);
             // 
             // lblHata
             // 
-            this.lblHata.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this.lblHata.ForeColor = System.Drawing.Color.FromArgb(192, 57, 43);
-            this.lblHata.Location = new System.Drawing.Point(36, 416);
+            this.lblHata.BackColor = System.Drawing.Color.Transparent;
+            this.lblHata.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
+            this.lblHata.ForeColor = System.Drawing.Color.FromArgb(252, 165, 165);
+            this.lblHata.Location = new System.Drawing.Point(34, 464);
             this.lblHata.Name = "lblHata";
-            this.lblHata.Size = new System.Drawing.Size(446, 40);
+            this.lblHata.Size = new System.Drawing.Size(392, 28);
             this.lblHata.TabIndex = 15;
             this.lblHata.Text = "";
+            this.lblHata.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // btnDemoSehir (uyumluluk)
             // 
