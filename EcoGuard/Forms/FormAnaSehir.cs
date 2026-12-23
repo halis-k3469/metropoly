@@ -556,6 +556,7 @@ namespace EcoGuard.Forms
                 x = AltMenuKartiEkle("SEBEKE_YUKSELT", "Şebeke Güçlendir", sebMaliyet, Color.FromArgb(14, 165, 233), x, true);
                 x = AltMenuKartiEkle("BORU", "Boru Hattı Döşe", "25 EcoTL / kare", Color.FromArgb(56, 189, 248), x, false);
                 x = AltMenuKartiEkle("SU_POMPASI", "Su Pompası (1×1)", "600 EcoTL", Color.FromArgb(2, 132, 199), x, false);
+                x = AltMenuKartiEkle("TURBIN", "Rüzgar Türbini (1×1)", "650 EcoTL", Color.FromArgb(56, 189, 248), x, false);
                 x = AltMenuKartiEkle("DONUSUM", "Geri Dönüşüm (2×2)", "800 EcoTL", Color.FromArgb(34, 197, 94), x, false);
             }
             else if (kategoriId == "KAT_GUVENLIK")
@@ -643,8 +644,9 @@ namespace EcoGuard.Forms
                 case "GOKDELEN": return "Gökdelen (1600 EcoTL)";
                 case "OKUL": return "Okul & Sağlık (1100 EcoTL)";
                 case "PARK": return "Sosyal Yaşam Parkı (400 EcoTL)";
-                case "DONUSUM": return "Geri Dönüşüm (850 EcoTL)";
+                case "DONUSUM": return "Geri Dönüşüm (800 EcoTL)";
                 case "SU_POMPASI": return "Su Pompa İstasyonu (600 EcoTL)";
+                case "TURBIN": return "Rüzgar Türbini (650 EcoTL — Yükseklerde güçlü rüzgar!)";
                 case "FABRIKA": return "Sanayi Tesisi (1200 EcoTL)";
                 case "POLIS": return "Polis Merkezi (1000 EcoTL)";
                 case "ITFAIYE": return "İtfaiye Merkezi (900 EcoTL)";
@@ -1189,6 +1191,7 @@ namespace EcoGuard.Forms
 
             Yapi secili = (seciliSatir >= 0 && seciliSutun >= 0) ? motor.HaritaHucresiGetir(seciliSatir, seciliSutun) : null;
             AraziTipi seciliArazi = (seciliSatir >= 0 && seciliSutun >= 0) ? motor.AraziTipiGetir(seciliSatir, seciliSutun) : AraziTipi.DogalYesilAlan;
+            int seciliYukseklik = (seciliSatir >= 0 && seciliSutun >= 0) ? motor.YukseklikGetir(seciliSatir, seciliSutun) : 0;
 
             if (secili != null)
             {
@@ -1209,6 +1212,11 @@ namespace EcoGuard.Forms
                     {
                         IGuvenlikSaglayici g = (IGuvenlikSaglayici)secili;
                         ekstra = string.Format(" | Koruma: {0} (r={1})", g.GuvenlikGucu, g.KorumaYaricapi);
+                    }
+                    else if (secili is RuzgarTurbini)
+                    {
+                        RuzgarTurbini rt = (RuzgarTurbini)secili;
+                        ekstra = string.Format(" | Rüzgar: %{0} (Kot {1})", rt.YerelRuzgarYuzdesi, motor.YukseklikGetir(rt.Satir, rt.Sutun));
                     }
 
                     bool yolBagli = motor.YapiYolaBagliMi(secili);
@@ -1257,9 +1265,41 @@ namespace EcoGuard.Forms
                 btnOzelEylem.Enabled = false;
                 btnYik.Enabled = false;
             }
+            else if (seciliYukseklik >= 2)
+            {
+                string dagBaslik = seciliYukseklik >= 3 ? "Yüksek Dağ Zirvesi" : "Kayalık Rüzgarlı Yamaç";
+                int ruzgarPct = motor.RuzgarYuzdeGetir(seciliSatir, seciliSutun);
+                double tahminiKw = motor.TurbinElektrikUretimiTahmini(seciliSatir, seciliSutun, 1);
+                string notMetni = seciliYukseklik == 2
+                    ? string.Format("Rüzgar: %{0} (+{1:0} kW türbin) · Yalnızca Rüzgar Türbini kurulabilir.", ruzgarPct, tahminiKw)
+                    : string.Format("Rüzgar: %{0} · Sarp zirve; bina, yol veya türbin yapılamaz.", ruzgarPct);
+                lblSeciliBilgi.Text = string.Format("{0} (Kot +{1}) — Parsel [{2},{3}]\r\n{4}",
+                    dagBaslik, seciliYukseklik, seciliSatir + 1, seciliSutun + 1, notMetni);
+                btnYukselt.Enabled = false;
+                btnYukselt.Text = "Kat Yükselt";
+                btnOnar.Enabled = false;
+                btnOzelEylem.Enabled = false;
+                btnYik.Enabled = false;
+            }
+            else if (seciliYukseklik == 1)
+            {
+                lblSeciliBilgi.Text = string.Format("Alçak Yeşil Tepe / Plato (Kot +1) — Parsel [{0},{1}]\r\nRüzgar: %{2} (+{3:0} kW türbin) · Küçük yapı, yol veya türbin kurulabilir.",
+                    seciliSatir + 1, seciliSutun + 1,
+                    motor.RuzgarYuzdeGetir(seciliSatir, seciliSutun),
+                    motor.TurbinElektrikUretimiTahmini(seciliSatir, seciliSutun, 1));
+                btnYukselt.Enabled = false;
+                btnYukselt.Text = "Kat Yükselt";
+                btnOnar.Enabled = false;
+                btnOzelEylem.Enabled = false;
+                btnYik.Enabled = false;
+            }
             else
             {
-                lblSeciliBilgi.Text = "20x20 doğal adadan bir binaya tıklayın veya soldan yapı seçip yeşil alana inşa başlatın.";
+                lblSeciliBilgi.Text = string.Format("{0}x{1} düz vadi — Parsel [{2},{3}]\r\nRüzgar: %{4} (+{5:0} kW türbin) · Yüksek tepelerde rüzgar çok daha güçlüdür.",
+                    Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN,
+                    Math.Max(1, seciliSatir + 1), Math.Max(1, seciliSutun + 1),
+                    (seciliSatir >= 0 && seciliSutun >= 0) ? motor.RuzgarYuzdeGetir(seciliSatir, seciliSutun) : 55,
+                    (seciliSatir >= 0 && seciliSutun >= 0) ? motor.TurbinElektrikUretimiTahmini(seciliSatir, seciliSutun, 1) : 15);
                 btnYukselt.Enabled = false;
                 btnYukselt.Text = "Kat Yükselt";
                 btnOnar.Enabled = false;
@@ -1282,7 +1322,10 @@ namespace EcoGuard.Forms
                     ? secili.Ad.ToUpper()
                     : (seciliArazi == AraziTipi.TekSeritliYol ? "TEK ŞERİTLİ YOL"
                     : (seciliArazi == AraziTipi.CiftSeritliYol ? "ÇİFT ŞERİTLİ BULVAR"
-                    : (seciliArazi == AraziTipi.YikilmisBinaTopragi ? "ENKAZ ALANI" : "SEÇİLİ PARSEL / BİNA")));
+                    : (seciliArazi == AraziTipi.YikilmisBinaTopragi ? "ENKAZ ALANI"
+                    : (seciliYukseklik >= 3 ? "DAĞ ZİRVESİ"
+                    : (seciliYukseklik == 2 ? "KAYALIK YAMAÇ"
+                    : (seciliYukseklik == 1 ? "YEŞİL TEPE" : "SEÇİLİ PARSEL / BİNA"))))));
             }
 
             pnlKaynakCubugu.Invalidate();
@@ -1573,7 +1616,7 @@ namespace EcoGuard.Forms
                     suruklemeToplamMaliyet = 0;
                     suruklemeBaslangicDosendi = false;
                     yolKilitEkseni = 0;
-                    renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, e.Location, out yolBaslangicSatir, out yolBaslangicSutun);
+                    renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, e.Location, motor, out yolBaslangicSatir, out yolBaslangicSutun);
                     sonYolSatir = yolBaslangicSatir;
                     sonYolSutun = yolBaslangicSutun;
                 }
@@ -1715,7 +1758,7 @@ namespace EcoGuard.Forms
                 {
                     bool ciftMi = AktifYolTipiCiftMi();
                     int zr, zc;
-                    if (renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, e.Location, out zr, out zc))
+                    if (renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, e.Location, motor, out zr, out zc))
                     {
                         if (yolBaslangicSatir < 0 || yolBaslangicSutun < 0)
                         {
@@ -1827,7 +1870,7 @@ namespace EcoGuard.Forms
             // (İnşa modunda zemin karesini kullan ki yüksek binaların çatısı yan parsele tıklamayı engellemesin!)
             int r, c;
             bool kareBulundu = (!string.IsNullOrEmpty(aktifInsaTuru) && aktifInsaTuru != "SIL")
-                ? renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, e.Location, out r, out c)
+                ? renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, e.Location, motor, out r, out c)
                 : renderer.EkrandanHaritaKaresiBul(pnlHarita.Width, pnlHarita.Height, e.Location, motor, out r, out c);
             if (kareBulundu)
             {
@@ -1909,7 +1952,7 @@ namespace EcoGuard.Forms
             int r, c;
             bool insaYerlestirme = !string.IsNullOrEmpty(aktifInsaTuru) && aktifInsaTuru != "SIL";
             bool kareBulundu = insaYerlestirme
-                ? renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, konum, out r, out c)
+                ? renderer.EkrandanZeminKaresiBul(pnlHarita.Width, pnlHarita.Height, konum, motor, out r, out c)
                 : renderer.EkrandanHaritaKaresiBul(pnlHarita.Width, pnlHarita.Height, konum, motor, out r, out c);
             if (!kareBulundu)
             {
@@ -2076,6 +2119,7 @@ namespace EcoGuard.Forms
                 case "PARK": return new SehirParki(r, c);
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
                 case "SU_POMPASI": return new SuPompasi(r, c);
+                case "TURBIN": return new RuzgarTurbini(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
                 case "ITFAIYE": return new ItfaiyeMerkezi(r, c);

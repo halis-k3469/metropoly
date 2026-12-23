@@ -44,6 +44,9 @@ namespace EcoGuard.Engine
         private YolYonu[,] yolYonuHaritasi;
         private bool[,] boruHaritasi;
         private int[,] yikintiSayac;
+        private int[,] yukseklikHaritasi; // 0: düz vadi, 1: tepe/plato, 2: kayalık yamaç, 3: dağ zirvesi
+        public const int MAKS_YUKSEKLIK = 3;
+        public int YukseklikImzasi { get; private set; }
         private HazineHesabi hazine;
         private BelediyeBaskani baskan;
         private FaturaSistemi faturaSistemi;
@@ -118,6 +121,8 @@ namespace EcoGuard.Engine
         public int RuzgarVerimiYuzde { get; private set; }
         public int ElektrikDolulukYuzde { get; private set; }
         public int SuDolulukYuzde { get; private set; }
+        public double ToplamTurbinUretimiKw { get; private set; }
+        public int TurbinSayisi { get; private set; }
         public string AnlikKaynakBildirimi { get; private set; }
         public int KaynakUyariSeviyesi { get; private set; }
 
@@ -164,6 +169,7 @@ namespace EcoGuard.Engine
             this.yolYonuHaritasi = new YolYonu[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.boruHaritasi = new bool[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.yikintiSayac = new int[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
+            this.yukseklikHaritasi = new int[Sabitler.HARITA_SATIR, Sabitler.HARITA_SUTUN];
             this.rnd = new Random();
             this.Zorluk = zorluk;
             this.Tur = 1;
@@ -225,6 +231,212 @@ namespace EcoGuard.Engine
             GuneyDenizMi = false;
             BatiDenizMi = false;
             DoguDenizMi = false;
+            YukseltiHaritasiOlustur();
+        }
+
+        private static float YukseltiDegerNoise(int tohum, int gx, int gy)
+        {
+            unchecked
+            {
+                int h = tohum * 374761393 + gx * 668265263 + gy * 2147483647;
+                h = (h ^ (h >> 13)) * 1274126177;
+                h = h ^ (h >> 16);
+                return (h & 0x7FFFFFFF) / 2147483647.0f;
+            }
+        }
+
+        private static float YumusakNoise2D(int tohum, float x, float y)
+        {
+            int ix = (int)Math.Floor(x);
+            int iy = (int)Math.Floor(y);
+            float fx = x - ix;
+            float fy = y - iy;
+            float ux = fx * fx * (3f - 2f * fx);
+            float uy = fy * fy * (3f - 2f * fy);
+
+            float v00 = YukseltiDegerNoise(tohum, ix, iy);
+            float v10 = YukseltiDegerNoise(tohum, ix + 1, iy);
+            float v01 = YukseltiDegerNoise(tohum, ix, iy + 1);
+            float v11 = YukseltiDegerNoise(tohum, ix + 1, iy + 1);
+
+            float nx0 = v00 + (v10 - v00) * ux;
+            float nx1 = v01 + (v11 - v01) * ux;
+            return nx0 + (nx1 - nx0) * uy;
+        }
+
+        /// <summary>
+        /// HaritaTohmu (424242) tabanlı deterministik doğal yükselti ve dağ kümeleri üretir.
+        /// Merkez vadi (m ± 16+ geniş alan) tamamen düz (0) kalır; kenar ve köşelerde
+        /// organik yeşil tepeler (1), kayalık yamaçlar (2) ve dağ zirveleri (3) oluşur.
+        /// </summary>
+        private void YukseltiHaritasiOlustur()
+        {
+            int n = Sabitler.HARITA_SATIR;
+            float m = n * 0.5f;
+            int tohum = HaritaTohmu;
+
+            // 4 köşe ana dağ masifi + 2 kenar sırtı (r, c, yarıçap, güç)
+            float[][] masifler = new float[][]
+            {
+                // Kuzeybatı Büyük Sıradağları
+                new float[] { 7f,  8f,  15f, 1.38f },
+                new float[] { 12f, 16f, 10f, 0.85f },
+                new float[] { 18f, 6f,  10f, 0.90f },
+
+                // Kuzeydoğu Alpin Zirvesi
+                new float[] { 8f,  n - 9f, 15f, 1.35f },
+                new float[] { 16f, n - 14f, 9f, 0.80f },
+                new float[] { 6f,  n - 21f, 9f, 0.82f },
+
+                // Güneybatı Kayalık Dağları
+                new float[] { n - 9f,  9f,  14f, 1.28f },
+                new float[] { n - 17f, 12f, 9f,  0.72f },
+
+                // Güneydoğu Yüksek Masif
+                new float[] { n - 8f,  n - 8f, 14f, 1.32f },
+                new float[] { n - 16f, n - 15f, 9f, 0.78f },
+
+                // Kenar ortalarında alçak tepe/geçit kümeleri (şehir vadi çanağını hissettirir)
+                new float[] { 4f,      m - 2f, 10f, 0.68f },
+                new float[] { n - 5f,  m + 4f, 9f,  0.64f },
+                new float[] { m - 4f,  4f,     9f,  0.66f },
+                new float[] { m + 5f,  n - 5f, 9f,  0.64f }
+            };
+
+            float[,] ham = new float[n, n];
+            for (int r = 0; r < n; r++)
+            {
+                for (int c = 0; c < n; c++)
+                {
+                    float dx = r - m;
+                    float dy = c - m;
+                    float merkezMesafe = (float)Math.Sqrt(dx * dx + dy * dy);
+
+                    // Doğal çok oktavlı gürültü
+                    float g1 = YumusakNoise2D(tohum + 11, r * 0.085f, c * 0.085f);
+                    float g2 = YumusakNoise2D(tohum + 47, r * 0.17f, c * 0.17f);
+                    float dalga = (g1 * 0.65f + g2 * 0.35f) - 0.5f; // -0.5..+0.5
+
+                    // Merkez vadi koruma kalkanı: en az m ± 16 (demo ve ana şehir alanı tamamen düz!)
+                    float guvenliKutu = Math.Max(Math.Abs(r + 0.5f - m), Math.Abs(c + 0.5f - m));
+                    if (guvenliKutu <= 17.5f || merkezMesafe <= 20.5f)
+                    {
+                        yukseklikHaritasi[r, c] = 0;
+                        ham[r, c] = 0f;
+                        continue;
+                    }
+
+                    // Masif katkısı (en güçlü olanı + diğerlerinden yumuşak birikim)
+                    float deger = 0f;
+                    for (int i = 0; i < masifler.Length; i++)
+                    {
+                        float mr = masifler[i][0];
+                        float mc = masifler[i][1];
+                        float cap = masifler[i][2];
+                        float guc = masifler[i][3];
+                        float dr = r - mr;
+                        float dc = c - mc;
+                        float d = (float)Math.Sqrt(dr * dr + dc * dc);
+                        if (d < cap)
+                        {
+                            float t = 1f - (d / cap);
+                            float k = t * t * (3f - 2f * t) * guc;
+                            if (k > deger) deger = k + deger * 0.18f;
+                            else deger += k * 0.22f;
+                        }
+                    }
+
+                    // Harita dış sınırına yaklaştıkça hafif sırt yükseltisi
+                    float kenarMesafe = Math.Min(Math.Min(r, n - 1 - r), Math.Min(c, n - 1 - c));
+                    if (kenarMesafe < 6f)
+                    {
+                        deger += (1f - kenarMesafe / 6f) * 0.22f;
+                    }
+
+                    // Organik kıvrım ekle
+                    deger += dalga * 0.42f;
+
+                    // Vadi geçiş yumuşatması (guvenliKutu 17.5..22.5)
+                    float gecis = (guvenliKutu - 17.5f) / 5.0f;
+                    if (gecis < 0f) gecis = 0f;
+                    if (gecis > 1f) gecis = 1f;
+                    deger *= gecis * gecis * (3f - 2f * gecis);
+
+                    ham[r, c] = deger;
+                    int seviye;
+                    if (deger >= 1.05f) seviye = 3;
+                    else if (deger >= 0.68f) seviye = 2;
+                    else if (deger >= 0.34f) seviye = 1;
+                    else seviye = 0;
+
+                    yukseklikHaritasi[r, c] = seviye;
+                }
+            }
+
+            // Tek karelik kopuk sivrilikleri temizle, geçişlerin 1->2->3 şeklinde pürüzsüz olmasını sağla
+            for (int gecis = 0; gecis < 2; gecis++)
+            {
+                for (int r = 1; r < n - 1; r++)
+                {
+                    for (int c = 1; c < n - 1; c++)
+                    {
+                        int v = yukseklikHaritasi[r, c];
+                        if (v == 0) continue;
+
+                        int ayniVeyaUst = 0;
+                        int maxKomsu = 0;
+                        int minKomsu = v;
+                        int[] drs = new int[] { -1, 1, 0, 0 };
+                        int[] dcs = new int[] { 0, 0, -1, 1 };
+                        for (int d = 0; d < 4; d++)
+                        {
+                            int kv = yukseklikHaritasi[r + drs[d], c + dcs[d]];
+                            if (kv >= v) ayniVeyaUst++;
+                            if (kv > maxKomsu) maxKomsu = kv;
+                            if (kv < minKomsu) minKomsu = kv;
+                        }
+
+                        if (ayniVeyaUst == 0 && v <= 2)
+                        {
+                            yukseklikHaritasi[r, c] = maxKomsu;
+                        }
+                        else if (v - minKomsu > 1)
+                        {
+                            // Sarp uçurum farklarını en fazla 1 kademeye indir (dağlar doğal teraslı olsun)
+                            yukseklikHaritasi[r, c] = minKomsu + 1;
+                        }
+                    }
+                }
+            }
+
+            // Merkez vadi koruma kalkanını son kez garantiye al
+            for (int r = 0; r < n; r++)
+            {
+                for (int c = 0; c < n; c++)
+                {
+                    float guvenliKutu = Math.Max(Math.Abs(r + 0.5f - m), Math.Abs(c + 0.5f - m));
+                    if (guvenliKutu <= 17.0f) yukseklikHaritasi[r, c] = 0;
+                }
+            }
+
+            YukseklikImzasiGuncelle();
+        }
+
+        private void YukseklikImzasiGuncelle()
+        {
+            unchecked
+            {
+                int n = Sabitler.HARITA_SATIR;
+                int h = 23;
+                for (int r = 0; r < n; r++)
+                {
+                    for (int c = 0; c < n; c++)
+                    {
+                        h = h * 31 + yukseklikHaritasi[r, c];
+                    }
+                }
+                YukseklikImzasi = h;
+            }
         }
 
         private void DenizKenariAta(int indeks, bool denizMi)
@@ -251,8 +463,8 @@ namespace EcoGuard.Engine
             hazine.ParaYatir(18000);
             SebekeSeviyesi = 3;
 
-            // 56x56 ince ızgaranın merkezinde (28,28) çoklu-kare binalara göre ferah şehir düzeni
-            int m = Sabitler.HARITA_SATIR / 2; // 28
+            // 80x80 ince ızgaranın merkezinde (40,40) çoklu-kare binalara göre ferah şehir düzeni
+            int m = Sabitler.HARITA_SATIR / 2; // 40
 
             // Çift Şeritli Ana Bulvarlar
             for (int i = m - 9; i <= m + 9; i++)
@@ -304,6 +516,55 @@ namespace EcoGuard.Engine
             YapiInsaEt(new SehirParki(m + 1, m + 1), true);
             YapiInsaEt(new AskeriKomutanlik(m + 3, m + 1), true);
             YapiInsaEt(new SanayiTesisi(m + 1, m + 4), true);
+
+            // Rüzgar potansiyelini göstermek için merkeze en yakın yüksek sırtlara (kot 2) 2 adet Rüzgar Türbini yerleştir
+            int eklenenTurbin = 0;
+            int[] adayR = new int[2] { -1, -1 };
+            int[] adayC = new int[2] { -1, -1 };
+            int[] enIyiMes = new int[2] { 9999, 9999 };
+            for (int r = 6; r < Sabitler.HARITA_SATIR - 6; r++)
+            {
+                for (int c = 6; c < Sabitler.HARITA_SUTUN - 6; c++)
+                {
+                    if (yukseklikHaritasi[r, c] != 2 || !AlanInsaIcinUygunMu(r, c, 1, 1, true)) continue;
+                    int mes = Math.Abs(r - m) + Math.Abs(c - m);
+                    if (mes < enIyiMes[0])
+                    {
+                        enIyiMes[0] = mes;
+                        adayR[0] = r;
+                        adayC[0] = c;
+                    }
+                    else if (adayR[0] >= 0 && Math.Abs(r - adayR[0]) + Math.Abs(c - adayC[0]) >= 6 && mes < enIyiMes[1])
+                    {
+                        enIyiMes[1] = mes;
+                        adayR[1] = r;
+                        adayC[1] = c;
+                    }
+                }
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                if (adayR[i] >= 0)
+                {
+                    YapiInsaEt(new RuzgarTurbini(adayR[i], adayC[i]), true);
+                    eklenenTurbin++;
+                }
+            }
+            if (eklenenTurbin == 0)
+            {
+                for (int r = 6; r < Sabitler.HARITA_SATIR - 6 && eklenenTurbin < 2; r++)
+                {
+                    for (int c = 6; c < Sabitler.HARITA_SUTUN - 6 && eklenenTurbin < 2; c++)
+                    {
+                        if (yukseklikHaritasi[r, c] == 1 && AlanInsaIcinUygunMu(r, c, 1, 1, true))
+                        {
+                            YapiInsaEt(new RuzgarTurbini(r, c), true);
+                            eklenenTurbin++;
+                            c += 5;
+                        }
+                    }
+                }
+            }
 
             FiloAraciEkle(new ElektrikliOtobus("EcoBus-01"));
             FiloAraciEkle(new OtonomGuvenlikDronu("GuardDrone-X1"));
@@ -543,7 +804,7 @@ namespace EcoGuard.Engine
                 {
                     int nr = pm.Satir + cevre[i, 0];
                     int nc = pm.Sutun + cevre[i, 1];
-                    if (nr >= 0 && nr < Sabitler.HARITA_SATIR && nc >= 0 && nc < Sabitler.HARITA_SUTUN && harita[nr, nc] == null)
+                    if (nr >= 0 && nr < Sabitler.HARITA_SATIR && nc >= 0 && nc < Sabitler.HARITA_SUTUN && harita[nr, nc] == null && !DagVarMi(nr, nc))
                     {
                         rota.Add(new Point(nr, nc));
                     }
@@ -565,7 +826,7 @@ namespace EcoGuard.Engine
 
             for (int adim = 0; adim < 14; adim++)
             {
-                ziyaret.Add(mevcut.X * 100 + mevcut.Y);
+                ziyaret.Add(mevcut.X * Sabitler.HARITA_SUTUN + mevcut.Y);
                 List<Point> adaylar = new List<Point>();
                 List<Point> yedekAdaylar = new List<Point>();
 
@@ -574,12 +835,13 @@ namespace EcoGuard.Engine
                     int nr = mevcut.X + drs[d];
                     int nc = mevcut.Y + dcs[d];
                     if (nr < 0 || nr >= Sabitler.HARITA_SATIR || nc < 0 || nc >= Sabitler.HARITA_SUTUN) continue;
+                    if (DagVarMi(nr, nc)) continue;
 
                     int mesafe = Math.Abs(nr - pm.Satir) + Math.Abs(nc - pm.Sutun);
                     if (mesafe > yaricap || !YolVarMi(nr, nc)) continue;
 
                     Point aday = new Point(nr, nc);
-                    if (!ziyaret.Contains(nr * 100 + nc))
+                    if (!ziyaret.Contains(nr * Sabitler.HARITA_SUTUN + nc))
                     {
                         adaylar.Add(aday);
                     }
@@ -726,54 +988,84 @@ namespace EcoGuard.Engine
         }
 
         /// <summary>
-        /// Asfalt yolları önceliklendiren (maliyet=1, açık arazi=7) Dijkstra en kısa yol algoritması.
-        /// Araçlar önce döşenmiş caddeleri takip eder, yol kopuksa araziden tamamlar.
+        /// Asfalt yolları önceliklendiren (maliyet=1, açık arazi=7) ve dağlardan kaçınan
+        /// ikili min-heap tabanlı O((V+E) log V) Dijkstra en kısa yol algoritması.
+        /// 80×80 (6400 kare) haritada dahi milisaniye altında çalışır.
         /// </summary>
         private List<Point> EnKisaYolBul(Point baslangic, Point hedef, bool yetkiSiniriKisitli, PolisMerkezi pm)
         {
             int n = Sabitler.HARITA_SATIR;
-            int[,] maliyet = new int[n, n];
-            Point[,] ebeveyn = new Point[n, n];
-            bool[,] islendi = new bool[n, n];
+            int toplam = n * n;
+            int[] maliyet = new int[toplam];
+            int[] ebeveyn = new int[toplam];
+            bool[] islendi = new bool[toplam];
 
-            for (int r = 0; r < n; r++)
+            for (int i = 0; i < toplam; i++)
             {
-                for (int c = 0; c < n; c++)
-                {
-                    maliyet[r, c] = 999999;
-                    ebeveyn[r, c] = new Point(-1, -1);
-                }
+                maliyet[i] = 999999;
+                ebeveyn[i] = -1;
             }
 
-            maliyet[baslangic.X, baslangic.Y] = 0;
+            int basIdx = baslangic.X * n + baslangic.Y;
+            int hedefIdx = hedef.X * n + hedef.Y;
+            maliyet[basIdx] = 0;
+
+            // Basit ve hızlı ikili min-heap (C# 7.3 uyumlu)
+            int[] heapNode = new int[toplam + 16];
+            int[] heapCost = new int[toplam + 16];
+            int heapBoy = 0;
+
+            heapNode[heapBoy] = basIdx;
+            heapCost[heapBoy] = 0;
+            heapBoy++;
+
             int[] drs = new int[] { -1, 0, 1, 0 };
             int[] dcs = new int[] { 0, 1, 0, -1 };
 
-            for (int adim = 0; adim < n * n; adim++)
+            while (heapBoy > 0)
             {
-                int ur = -1, uc = -1, minM = 999999;
-                for (int r = 0; r < n; r++)
+                int uIdx = heapNode[0];
+                int uCost = heapCost[0];
+                heapBoy--;
+                if (heapBoy > 0)
                 {
-                    for (int c = 0; c < n; c++)
+                    int sonNode = heapNode[heapBoy];
+                    int sonCost = heapCost[heapBoy];
+                    int idx = 0;
+                    while (true)
                     {
-                        if (!islendi[r, c] && maliyet[r, c] < minM)
-                        {
-                            minM = maliyet[r, c];
-                            ur = r;
-                            uc = c;
-                        }
+                        int sol = idx * 2 + 1;
+                        if (sol >= heapBoy) break;
+                        int sag = sol + 1;
+                        int enKucuk = (sag < heapBoy && heapCost[sag] < heapCost[sol]) ? sag : sol;
+                        if (sonCost <= heapCost[enKucuk]) break;
+                        heapNode[idx] = heapNode[enKucuk];
+                        heapCost[idx] = heapCost[enKucuk];
+                        idx = enKucuk;
                     }
+                    heapNode[idx] = sonNode;
+                    heapCost[idx] = sonCost;
                 }
 
-                if (ur == -1) break;
-                if (ur == hedef.X && uc == hedef.Y) break;
-                islendi[ur, uc] = true;
+                if (islendi[uIdx]) continue;
+                islendi[uIdx] = true;
+                if (uIdx == hedefIdx) break;
+
+                int ur = uIdx / n;
+                int uc = uIdx % n;
+                int uYuk = yukseklikHaritasi[ur, uc];
 
                 for (int d = 0; d < 4; d++)
                 {
                     int vr = ur + drs[d];
                     int vc = uc + dcs[d];
-                    if (vr < 0 || vr >= n || vc < 0 || vc >= n || islendi[vr, vc]) continue;
+                    if (vr < 0 || vr >= n || vc < 0 || vc >= n) continue;
+
+                    int vIdx = vr * n + vc;
+                    if (islendi[vIdx]) continue;
+
+                    bool hedefKare = (vIdx == hedefIdx);
+                    if (!hedefKare && DagVarMi(vr, vc)) continue;
 
                     if (yetkiSiniriKisitli && pm != null)
                     {
@@ -781,35 +1073,55 @@ namespace EcoGuard.Engine
                         if (m > pm.KorumaYaricapi + 1) continue;
                     }
 
-                    bool hedefKare = (vr == hedef.X && vc == hedef.Y);
+                    int yukFark = Math.Abs(yukseklikHaritasi[vr, vc] - uYuk);
                     int gecisMaliyeti;
                     if (YolVarMi(vr, vc)) gecisMaliyeti = 1;
-                    else if (harita[vr, vc] == null || hedefKare) gecisMaliyeti = 7;
+                    else if (harita[vr, vc] == null || hedefKare) gecisMaliyeti = 7 + yukFark * 4;
                     else gecisMaliyeti = 45; // Başka binanın üstünden geçmekten kaçın
 
-                    int yeniM = maliyet[ur, uc] + gecisMaliyeti;
-                    if (yeniM < maliyet[vr, vc])
+                    int yeniM = uCost + gecisMaliyeti;
+                    if (yeniM < maliyet[vIdx])
                     {
-                        maliyet[vr, vc] = yeniM;
-                        ebeveyn[vr, vc] = new Point(ur, uc);
+                        maliyet[vIdx] = yeniM;
+                        ebeveyn[vIdx] = uIdx;
+
+                        if (heapBoy >= heapNode.Length)
+                        {
+                            int yeniCap = heapNode.Length * 2;
+                            Array.Resize(ref heapNode, yeniCap);
+                            Array.Resize(ref heapCost, yeniCap);
+                        }
+
+                        int ins = heapBoy;
+                        heapBoy++;
+                        while (ins > 0)
+                        {
+                            int ata = (ins - 1) >> 1;
+                            if (yeniM >= heapCost[ata]) break;
+                            heapNode[ins] = heapNode[ata];
+                            heapCost[ins] = heapCost[ata];
+                            ins = ata;
+                        }
+                        heapNode[ins] = vIdx;
+                        heapCost[ins] = yeniM;
                     }
                 }
             }
 
             List<Point> sonuc = new List<Point>();
-            Point cur = hedef;
-            if (maliyet[hedef.X, hedef.Y] >= 999999)
+            if (maliyet[hedefIdx] >= 999999)
             {
                 sonuc.Add(baslangic);
                 sonuc.Add(hedef);
                 return sonuc;
             }
 
-            while (cur.X != -1 && cur.Y != -1)
+            int curIdx = hedefIdx;
+            while (curIdx != -1)
             {
-                sonuc.Add(cur);
-                if (cur.X == baslangic.X && cur.Y == baslangic.Y) break;
-                cur = ebeveyn[cur.X, cur.Y];
+                sonuc.Add(new Point(curIdx / n, curIdx % n));
+                if (curIdx == basIdx) break;
+                curIdx = ebeveyn[curIdx];
             }
             sonuc.Reverse();
             return sonuc;
@@ -966,6 +1278,23 @@ namespace EcoGuard.Engine
             return araziHaritasi[satir, sutun];
         }
 
+        public int YukseklikGetir(int satir, int sutun)
+        {
+            if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return 0;
+            return yukseklikHaritasi[satir, sutun];
+        }
+
+        public bool DagVarMi(int satir, int sutun)
+        {
+            return YukseklikGetir(satir, sutun) >= 2;
+        }
+
+        public bool TepeVarMi(int satir, int sutun)
+        {
+            return YukseklikGetir(satir, sutun) == 1;
+        }
+
         public YolYonu YolYonuGetir(int satir, int sutun)
         {
             if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
@@ -1058,13 +1387,13 @@ namespace EcoGuard.Engine
         }
 
         /// <summary>
-        /// Şehir Parkı yoldan muaftır; diğer tüm binalar çalışmak için kapladığı tüm karelerin çevresindeki
-        /// en az bir komşu kareden yola bağlı olmalıdır.
+        /// Şehir Parkı ve Rüzgar Türbini yoldan muaftır (türbinler yüksek rüzgarlı tepelere kurulabilir);
+        /// diğer tüm binalar çalışmak için kapladığı karelerin çevresinden yola bağlı olmalıdır.
         /// </summary>
         public bool YapiYolaBagliMi(Yapi y)
         {
             if (y == null) return false;
-            if (y is SehirParki) return true;
+            if (y is SehirParki || y is RuzgarTurbini) return true;
             for (int r = y.Satir; r < y.Satir + y.BoyutSatir; r++)
             {
                 for (int c = y.Sutun; c < y.Sutun + y.BoyutSutun; c++)
@@ -1075,7 +1404,52 @@ namespace EcoGuard.Engine
             return false;
         }
 
+        /// <summary>
+        /// Yükselti ve mevcut hava durumuna bağlı yerel rüzgar çarpanını hesaplar.
+        /// Vadi (0) = düşük rüzgar, tepe (1) = orta-yüksek, yüksek sırt (2) = güçlü rüzgar.
+        /// </summary>
+        public double RuzgarGucuHesapla(int satir, int sutun)
+        {
+            double havaCarpani = 0.85;
+            switch (MevcutHava)
+            {
+                case HavaDurumu.Ruzgarli: havaCarpani = 1.38; break;
+                case HavaDurumu.Firtinali: havaCarpani = 1.30; break;
+                case HavaDurumu.Karli: havaCarpani = 1.12; break;
+                case HavaDurumu.Yagmurlu: havaCarpani = 0.96; break;
+                case HavaDurumu.Gunesli: havaCarpani = 0.78; break;
+                case HavaDurumu.Sisli: havaCarpani = 0.62; break;
+            }
+
+            int yuk = YukseklikGetir(satir, sutun);
+            double yukseltiCarpani = 0.65;
+            if (yuk == 1) yukseltiCarpani = 1.15;
+            else if (yuk == 2) yukseltiCarpani = 1.60;
+            else if (yuk >= 3) yukseltiCarpani = 1.90;
+
+            // Aynı kotta doğal rüzgar koridoru mikro-çeşitliliği (±%8)
+            int h = Math.Abs(satir * 374761393 + sutun * 668265263 + HaritaTohmu);
+            double mikro = 0.92 + ((h % 17) / 100.0);
+
+            return Math.Round(havaCarpani * yukseltiCarpani * mikro, 2);
+        }
+
+        public int RuzgarYuzdeGetir(int satir, int sutun)
+        {
+            return (int)Math.Round(RuzgarGucuHesapla(satir, sutun) * 100.0);
+        }
+
+        public double TurbinElektrikUretimiTahmini(int satir, int sutun, int seviye)
+        {
+            return Math.Round(28.0 * Math.Max(1, seviye) * RuzgarGucuHesapla(satir, sutun), 1);
+        }
+
         public bool AlanInsaIcinUygunMu(int satir, int sutun, int boyutSatir, int boyutSutun)
+        {
+            return AlanInsaIcinUygunMu(satir, sutun, boyutSatir, boyutSutun, false);
+        }
+
+        public bool AlanInsaIcinUygunMu(int satir, int sutun, int boyutSatir, int boyutSutun, bool yuksekAraziUygunMu)
         {
             if (satir < 0 || sutun < 0 ||
                 satir + boyutSatir > Sabitler.HARITA_SATIR ||
@@ -1084,11 +1458,15 @@ namespace EcoGuard.Engine
                 return false;
             }
 
+            int tabanYuk = yukseklikHaritasi[satir, sutun];
+            int maksIzinYuk = yuksekAraziUygunMu ? 2 : 1; // Türbinler rüzgarlı sırtlara (2) kurulabilir; zirve (3) yasak
+            if (tabanYuk > maksIzinYuk) return false;
+
             for (int r = satir; r < satir + boyutSatir; r++)
             {
                 for (int c = sutun; c < sutun + boyutSutun; c++)
                 {
-                    if (harita[r, c] != null || YolVarMi(r, c))
+                    if (harita[r, c] != null || YolVarMi(r, c) || yukseklikHaritasi[r, c] > maksIzinYuk || yukseklikHaritasi[r, c] != tabanYuk)
                     {
                         return false;
                     }
@@ -1306,6 +1684,8 @@ namespace EcoGuard.Engine
         {
             if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
                 return "Geçersiz parsel.";
+            if (DagVarMi(satir, sutun))
+                return "Sarp kayalık / dağlık araziye yol yapılamaz!";
             if (harita[satir, sutun] != null)
                 return "Bu parselde bina var! Önce binayı yıkmalısınız.";
 
@@ -1345,6 +1725,8 @@ namespace EcoGuard.Engine
             butceYetersiz = false;
 
             if (satir < 0 || satir >= Sabitler.HARITA_SATIR || sutun < 0 || sutun >= Sabitler.HARITA_SUTUN)
+                return false;
+            if (DagVarMi(satir, sutun))
                 return false;
             if (harita[satir, sutun] != null)
                 return false;
@@ -1486,10 +1868,18 @@ namespace EcoGuard.Engine
         public string YapiInsaEt(Yapi yeniYapi, bool anindaTamamla)
         {
             if (yeniYapi == null) return "Geçersiz yapı.";
-            if (!AlanInsaIcinUygunMu(yeniYapi.Satir, yeniYapi.Sutun, yeniYapi.BoyutSatir, yeniYapi.BoyutSutun))
+            bool turbinMi = (yeniYapi is RuzgarTurbini);
+            if (!AlanInsaIcinUygunMu(yeniYapi.Satir, yeniYapi.Sutun, yeniYapi.BoyutSatir, yeniYapi.BoyutSutun, turbinMi))
             {
                 yeniYapi.YikimKaydet();
-                return string.Format("Bu yapı için {0} boş arazi gerekiyor (yol veya başka bina var / sınır dışı)!", yeniYapi.BoyutMetni);
+                return turbinMi
+                    ? "Rüzgar türbini yalnızca boş vadi, tepe veya rüzgarlı yamaçlara (en fazla kot 2) kurulabilir!"
+                    : string.Format("Bu yapı için {0} düz ve boş arazi gerekiyor (dağ/yamaç, farklı kot, yol veya başka bina var / sınır dışı)!", yeniYapi.BoyutMetni);
+            }
+
+            if (turbinMi)
+            {
+                ((RuzgarTurbini)yeniYapi).YerelRuzgarGuncelle(RuzgarGucuHesapla(yeniYapi.Satir, yeniYapi.Sutun));
             }
 
             if (!hazine.ParaCek(yeniYapi.InsaMaliyeti))
@@ -1871,19 +2261,40 @@ namespace EcoGuard.Engine
             double sebekeSuArzi = (58.0 * SebekeSeviyesi) * yagisSuCarpani;
 
             double binaElektrikEtkisi = 0;
+            double binaElektrikUretim = 0;
+            double binaElektrikTuketim = 0;
             double binaSuEtkisi = 0;
             int nufus = 0;
             int guvenlikGucu = 25;
             int baglantisizSayisi = 0;
+            double turbinToplamKw = 0;
+            int turbinAdet = 0;
 
             foreach (Yapi y in TumYapilariGetir())
             {
+                if (y is RuzgarTurbini)
+                {
+                    RuzgarTurbini rt = (RuzgarTurbini)y;
+                    rt.YerelRuzgarGuncelle(RuzgarGucuHesapla(rt.Satir, rt.Sutun));
+                    turbinAdet++;
+                }
+
                 if (!y.InsaatHalindeMi && !YapiYolaBagliMi(y))
                 {
                     baglantisizSayisi++;
                     continue; // Yola bağlı olmayan binalar hizmet/nüfus/enerji döngüsüne girmez
                 }
-                binaElektrikEtkisi += y.EnerjiDengesiHesapla(MevcutHava);
+                double el = y.EnerjiDengesiHesapla(MevcutHava);
+                binaElektrikEtkisi += el;
+                if (el >= 0)
+                {
+                    binaElektrikUretim += el;
+                    if (y is RuzgarTurbini) turbinToplamKw += el;
+                }
+                else
+                {
+                    binaElektrikTuketim += -el;
+                }
                 binaSuEtkisi += y.SuDengesiHesapla(MevcutHava);
                 nufus += y.NufusKapasitesiHesapla();
                 if (y is IGuvenlikSaglayici && !y.InsaatHalindeMi)
@@ -1893,20 +2304,22 @@ namespace EcoGuard.Engine
                 }
             }
 
+            ToplamTurbinUretimiKw = Math.Round(turbinToplamKw, 1);
+            TurbinSayisi = turbinAdet;
+
             foreach (SehirTasiti t in filo)
             {
                 guvenlikGucu += t.GuvenlikKatkisi;
             }
 
-            EnerjiDengesi = sebekeElektrikUretimi + binaElektrikEtkisi;
+            double toplamElektrikArzi = sebekeElektrikUretimi + binaElektrikUretim;
+            EnerjiDengesi = toplamElektrikArzi - binaElektrikTuketim;
             SuDengesi = sebekeSuArzi + binaSuEtkisi;
             Nufus = nufus;
             GuvenlikPuani = guvenlikGucu > 100 ? 100 : guvenlikGucu;
 
-            double tuketilenElektrik = -binaElektrikEtkisi;
-            if (tuketilenElektrik < 0) tuketilenElektrik = 0;
-            int elYuzde = sebekeElektrikUretimi > 0
-                ? (int)Math.Round(((sebekeElektrikUretimi - tuketilenElektrik * 0.70) / sebekeElektrikUretimi) * 100.0)
+            int elYuzde = toplamElektrikArzi > 0
+                ? (int)Math.Round(((toplamElektrikArzi - binaElektrikTuketim * 0.70) / toplamElektrikArzi) * 100.0)
                 : 0;
             if (elYuzde < 5) elYuzde = 5;
             if (elYuzde > 100) elYuzde = 100;
@@ -2120,6 +2533,7 @@ namespace EcoGuard.Engine
             if (y is SehirParki) return "PARK";
             if (y is GeriDonusumMerkezi) return "DONUSUM";
             if (y is SuPompasi) return "SU_POMPASI";
+            if (y is RuzgarTurbini) return "TURBIN";
             if (y is SanayiTesisi) return "FABRIKA";
             if (y is PolisMerkezi) return "POLIS";
             if (y is ItfaiyeMerkezi) return "ITFAIYE";
@@ -2138,6 +2552,7 @@ namespace EcoGuard.Engine
                 case "PARK": return new SehirParki(r, c);
                 case "DONUSUM": return new GeriDonusumMerkezi(r, c);
                 case "SU_POMPASI": return new SuPompasi(r, c);
+                case "TURBIN": return new RuzgarTurbini(r, c);
                 case "FABRIKA": return new SanayiTesisi(r, c);
                 case "POLIS": return new PolisMerkezi(r, c);
                 case "ITFAIYE": return new ItfaiyeMerkezi(r, c);
@@ -2330,6 +2745,10 @@ namespace EcoGuard.Engine
                     {
                         AraziTipi yuklenenTip = (AraziTipi)int.Parse(p[3]);
                         motor.araziHaritasi[r, c] = yuklenenTip;
+                        if ((yuklenenTip == AraziTipi.TekSeritliYol || yuklenenTip == AraziTipi.CiftSeritliYol) && motor.yukseklikHaritasi[r, c] >= 2)
+                        {
+                            motor.yukseklikHaritasi[r, c] = 0;
+                        }
                         if (yuklenenTip == AraziTipi.YikilmisBinaTopragi)
                         {
                             motor.yikintiSayac[r, c] = IKI_DAKIKA_TICK;
@@ -2385,6 +2804,7 @@ namespace EcoGuard.Engine
                             for (int cc = c; cc < c + y.BoyutSutun && cc < Sabitler.HARITA_SUTUN; cc++)
                             {
                                 motor.harita[rr, cc] = y;
+                                if (motor.yukseklikHaritasi[rr, cc] >= 2) motor.yukseklikHaritasi[rr, cc] = 0;
                             }
                         }
                         motor.BinaIcinGorevAraciKaydet(y);
@@ -2423,6 +2843,7 @@ namespace EcoGuard.Engine
                 motor.SicaklikC = motor.SicaklikHesapla();
             }
 
+            motor.YukseklikImzasiGuncelle();
             motor.GunlugeYaz("Kayıtlı şehir başarıyla yüklendi: " + Path.GetFileName(dosyaYolu));
             motor.MetrikleriGuncelle(true);
             return motor;
