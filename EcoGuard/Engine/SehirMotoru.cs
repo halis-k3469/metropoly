@@ -2656,7 +2656,7 @@ namespace EcoGuard.Engine
             {
                 string turKodu = YapiTurKoduGetir(y);
                 if (string.IsNullOrEmpty(turKodu)) continue;
-                sb.AppendLine(string.Format("YAPI|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}",
+                sb.AppendLine(string.Format("YAPI|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}",
                     turKodu,
                     y.Satir,
                     y.Sutun,
@@ -2664,7 +2664,8 @@ namespace EcoGuard.Engine
                     y.Dayaniklilik,
                     y.InsaatHalindeMi ? 1 : 0,
                     y.InsaatYuzdesi.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    y.YanginVarMi ? 1 : 0));
+                    y.YanginVarMi ? 1 : 0,
+                    y.YonNo));
             }
 
             foreach (SehirTasiti arac in filo)
@@ -2827,6 +2828,15 @@ namespace EcoGuard.Engine
                     Yapi y = TurKodundanYapiOlustur(kod, r, c);
                     if (y != null && r >= 0 && r < Sabitler.HARITA_SATIR && c >= 0 && c < Sabitler.HARITA_SUTUN)
                     {
+                        if (p.Length >= 10)
+                        {
+                            int yonNo;
+                            if (int.TryParse(p[9], out yonNo))
+                            {
+                                y.YonNo = ((yonNo % 4) + 4) % 4;
+                                y.YatayAynaliMi = (y.YonNo == 1 || y.YonNo == 3);
+                            }
+                        }
                         for (int s = 1; s < seviye; s++) y.SeviyeAtla();
                         if (dayaniklilik < Sabitler.MAKS_DAYANIKLILIK) y.HasarAl(Sabitler.MAKS_DAYANIKLILIK - dayaniklilik);
                         if (insaatta)
@@ -2885,6 +2895,7 @@ namespace EcoGuard.Engine
 
             motor.YukseklikImzasiGuncelle();
             motor.GunlugeYaz("Kayıtlı şehir başarıyla yüklendi: " + Path.GetFileName(dosyaYolu));
+            motor.SuBaglantilariniHesapla();
             motor.MetrikleriGuncelle(true);
             return motor;
         }
