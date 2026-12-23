@@ -265,6 +265,16 @@ namespace EcoGuard.Forms
                 aktifOyunFormu.EscTusunuIsle();
                 return true;
             }
+
+            // Yalnızca yerel geliştirici erişimine açık zaman atlama kısayolu (Ctrl+Shift+T)
+            if (keyData == (Keys.Control | Keys.Shift | Keys.T)
+                && aktifOyunFormu != null
+                && pnlOyunHost.Visible
+                && FormZamanHilesi.YetkiliMi())
+            {
+                aktifOyunFormu.GelistiriciZamanHilesiAc();
+                return true;
+            }
             return base.ProcessCmdKey(ref msg, keyData);
         }
 

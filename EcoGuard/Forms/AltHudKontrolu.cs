@@ -45,6 +45,8 @@ namespace EcoGuard.Forms
         private Rectangle rectHiz3;
         private Rectangle rectSeviyeRozet;
         private Rectangle rectKaynakBarlari;
+        private Rectangle rectTarihKapsul;
+        private Rectangle rectHavaKapsul;
 
         private string hoverId;
         private readonly ToolTip toolTip = new ToolTip();
@@ -781,19 +783,20 @@ namespace EcoGuard.Forms
             int boslukToplam = 5 * gap;
             int kapsulToplamW = Math.Max(420, sagSinir - basX - boslukToplam);
 
-            int wMutluluk = Math.Min(138, Math.Max(112, (int)(kapsulToplamW * 0.145)));
+            int wMutluluk = Math.Min(138, Math.Max(112, (int)(kapsulToplamW * 0.140)));
             int kalanW = kapsulToplamW - wMutluluk;
 
-            int wDurum = (int)(kalanW * 0.175);
-            int wHava = (int)(kalanW * 0.215);
-            int wSehir = (int)(kalanW * 0.195);
-            int wNufus = (int)(kalanW * 0.175);
+            int wDurum = (int)(kalanW * 0.180);
+            int wHava = (int)(kalanW * 0.250);
+            int wSehir = (int)(kalanW * 0.175);
+            int wNufus = (int)(kalanW * 0.160);
             int wButce = kalanW - wDurum - wHava - wSehir - wNufus;
 
             int cx = basX;
 
             // Kapsül 1: Durum / Zaman (vektörel durum noktasıyla)
             Rectangle pDurum = new Rectangle(cx, y, wDurum, h);
+            rectTarihKapsul = pDurum;
             YuvarlakDolgu(g, pDurum, 15, Color.FromArgb(10, 18, 25));
             Color durumRenk = (oyunHizi == 0) ? Color.FromArgb(251, 191, 36) : Color.FromArgb(94, 234, 212);
             using (SolidBrush db = new SolidBrush(durumRenk))
@@ -815,14 +818,15 @@ namespace EcoGuard.Forms
             KapsulMetinCiz(g, new Rectangle(pDurum.X + 20, pDurum.Y, Math.Max(20, pDurum.Width - 26), pDurum.Height), durumYazi, durumRenk, true);
             cx += wDurum + gap;
 
-            // Kapsül 2: Mevsim & Hava (vektörel hava ikonuyla — kutucuk veya minik glif yok!)
+            // Kapsül 2: Mevsim & Hava & Sıcaklık (vektörel hava ikonuyla — kutucuk veya minik glif yok!)
             Rectangle pHava = new Rectangle(cx, y, wHava, h);
+            rectHavaKapsul = pHava;
             YuvarlakDolgu(g, pHava, 15, Color.FromArgb(10, 18, 25));
             HavaDurumu hava = motor != null ? motor.MevcutHava : HavaDurumu.Gunesli;
             HavaIkonuCiz(g, pHava.X + 17, pHava.Y + h / 2, hava);
             string havaYazi = motor != null
-                ? string.Format("{0} · {1}", MevsimTurkce(motor.MevcutMevsim), HavaTurkce(motor.MevcutHava))
-                : "İlkbahar · Güneşli";
+                ? string.Format("{0} · {1} · {2}°C", MevsimTurkce(motor.MevcutMevsim), HavaTurkce(motor.MevcutHava), motor.SicaklikC)
+                : "İlkbahar · Güneşli · 12°C";
             KapsulMetinCiz(g, new Rectangle(pHava.X + 29, pHava.Y, Math.Max(20, pHava.Width - 35), pHava.Height), havaYazi, Color.FromArgb(226, 232, 240), false);
             cx += wHava + gap;
 
@@ -1027,6 +1031,18 @@ namespace EcoGuard.Forms
                     }
                 }
             }
+            else if (hava == HavaDurumu.Karli)
+            {
+                // Vektörel kar tanesi (3 kesişen eksen + uç çentikleri)
+                using (Pen kp = new Pen(Color.FromArgb(224, 242, 254), 1.4f))
+                using (SolidBrush kb = new SolidBrush(Color.White))
+                {
+                    g.DrawLine(kp, sx, sy - 7, sx, sy + 7);
+                    g.DrawLine(kp, sx - 6, sy - 3, sx + 6, sy + 3);
+                    g.DrawLine(kp, sx - 6, sy + 3, sx + 6, sy - 3);
+                    g.FillEllipse(kb, sx - 2, sy - 2, 4, 4);
+                }
+            }
             else if (hava == HavaDurumu.Ruzgarli)
             {
                 using (Pen wp = new Pen(Color.FromArgb(125, 211, 252), 1.5f))
@@ -1073,6 +1089,7 @@ namespace EcoGuard.Forms
                 case HavaDurumu.Yagmurlu: return "Yağmurlu";
                 case HavaDurumu.Sisli: return "Sisli";
                 case HavaDurumu.Firtinali: return "Fırtınalı";
+                case HavaDurumu.Karli: return "Karlı";
                 default: return hava.ToString();
             }
         }
@@ -1226,6 +1243,20 @@ namespace EcoGuard.Forms
                     motor.GunesVerimiYuzde, motor.ElektrikDolulukYuzde, motor.EnerjiDengesi,
                     motor.SuDolulukYuzde, motor.SuDengesi, motor.GuvenlikPuani, motor.KarbonAyakIzi);
             }
+            else if (rectTarihKapsul.Contains(e.Location) && motor != null)
+            {
+                yeniHover = "TARIH";
+                string hizStr = (oyunHizi == 0) ? "Duraklatıldı" : (oyunHizi + "x");
+                yeniTip = string.Format("Tarih: {0} | Saat: {1:00}:{2:00} | Gün: {3} | Hız: {4}",
+                    motor.TarihMetni, motor.Saat, motor.Dakika, motor.Gun, hizStr);
+            }
+            else if (rectHavaKapsul.Contains(e.Location) && motor != null)
+            {
+                yeniHover = "HAVA";
+                yeniTip = string.Format("{0} · {1} · {2}°C | Güneş Verimi: %{3} | Rüzgar Verimi: %{4}",
+                    MevsimTurkce(motor.MevcutMevsim), HavaTurkce(motor.MevcutHava), motor.SicaklikC,
+                    motor.GunesVerimiYuzde, motor.RuzgarVerimiYuzde);
+            }
             else
             {
                 for (int i = 0; i < butonlar.Count; i++)
@@ -1239,7 +1270,7 @@ namespace EcoGuard.Forms
                 }
             }
 
-            this.Cursor = (yeniHover != null && yeniHover != "KAYNAKLAR") ? Cursors.Hand : Cursors.Default;
+            this.Cursor = (yeniHover != null && yeniHover != "KAYNAKLAR" && yeniHover != "TARIH" && yeniHover != "HAVA") ? Cursors.Hand : Cursors.Default;
 
             if (yeniHover != hoverId)
             {
