@@ -24,6 +24,21 @@ namespace EcoGuard.Engine
         private const int IKI_DAKIKA_TICK = 1332; // 1332 * 90ms ≈ 120 saniye (2 dakika)
         private const double TEMEL_DAKIKA_SANIYE = 12.0; // 1x hızda 1 gerçek sn = 12 oyun dk (1 gün ≈ 120 sn)
 
+        private static readonly string[] AyAdlari = new string[]
+        {
+            "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+            "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+        };
+        private static readonly string[] KisaAyAdlari = new string[]
+        {
+            "Oca", "Şub", "Mar", "Nis", "May", "Haz",
+            "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"
+        };
+        private static readonly int[] AyBazSicaklik = new int[]
+        {
+            1, 3, 9, 14, 19, 25, 29, 28, 23, 16, 9, 4
+        };
+
         private Yapi[,] harita;
         private AraziTipi[,] araziHaritasi;
         private YolYonu[,] yolYonuHaritasi;
@@ -82,6 +97,15 @@ namespace EcoGuard.Engine
                 }
             }
         }
+        public DateTime TakvimTarihi { get; private set; }
+        public int Yil { get { return TakvimTarihi.Year; } }
+        public int Ay { get { return TakvimTarihi.Month; } }
+        public int AyinGunu { get { return TakvimTarihi.Day; } }
+        public int SicaklikC { get; private set; }
+        public string AyAdi { get { return AyAdlari[Math.Max(0, Math.Min(11, TakvimTarihi.Month - 1))]; } }
+        public string KisaAyAdi { get { return KisaAyAdlari[Math.Max(0, Math.Min(11, TakvimTarihi.Month - 1))]; } }
+        public string TarihMetni { get { return string.Format("{0} {1} {2}", TakvimTarihi.Day, AyAdi, TakvimTarihi.Year); } }
+        public string KisaTarihSaatMetni { get { return string.Format("{0} {1} · {2:00}:{3:00}", TakvimTarihi.Day, KisaAyAdi, Saat, Dakika); } }
         public string ZamanMetni { get { return string.Format("Gün {0} · {1:00}:{2:00}", Gun, Saat, Dakika); } }
         public OyunZorlugu Zorluk { get; private set; }
         public Mevsim MevcutMevsim { get; private set; }
@@ -146,9 +170,11 @@ namespace EcoGuard.Engine
             this.Dakika = 0;
             this.OyunHizi = 1;
             this.dakikaBirikim = 0.0;
-            this.MevcutMevsim = Mevsim.Ilkbahar;
+            this.TakvimTarihi = new DateTime(2026, 3, 1);
+            this.MevcutMevsim = AyToMevsim(this.TakvimTarihi.Month);
             this.MevcutHava = HavaDurumu.Gunesli;
             this.MevcutGunZamani = GunZamani.Gunduz;
+            this.SicaklikC = SicaklikHesapla();
             this.SebekeSeviyesi = 1;
             this.polisDevriyeTickSayaci = 0;
 
@@ -991,6 +1017,7 @@ namespace EcoGuard.Engine
             if (Saat != oncekiSaat || gunDegisti)
             {
                 GunZamaniniSaateGoreGuncelle();
+                SicaklikC = SicaklikHesapla();
                 if (!gunDegisti)
                 {
                     MetrikleriGuncelle(false);
@@ -998,6 +1025,75 @@ namespace EcoGuard.Engine
             }
 
             return (Gun != oncekiGun) || (Saat != oncekiSaat) || (Dakika != oncekiDakika);
+        }
+
+        public static Mevsim AyToMevsim(int ay)
+        {
+            if (ay == 12 || ay == 1 || ay == 2) return Mevsim.Kis;
+            if (ay >= 3 && ay <= 5) return Mevsim.Ilkbahar;
+            if (ay >= 6 && ay <= 8) return Mevsim.Yaz;
+            return Mevsim.Sonbahar;
+        }
+
+        private HavaDurumu MevsimeGoreHavaSec(Mevsim mevsim)
+        {
+            int zar = rnd.Next(0, 100);
+            switch (mevsim)
+            {
+                case Mevsim.Kis:
+                    // Kış: ağırlıklı karlı, ardından sisli ve rüzgarlı
+                    if (zar < 44) return HavaDurumu.Karli;
+                    if (zar < 62) return HavaDurumu.Sisli;
+                    if (zar < 80) return HavaDurumu.Ruzgarli;
+                    if (zar < 90) return HavaDurumu.Firtinali;
+                    return HavaDurumu.Gunesli;
+                case Mevsim.Ilkbahar:
+                    // İlkbahar: daha çok yağmurlu, ardından güneşli ve rüzgarlı
+                    if (zar < 42) return HavaDurumu.Yagmurlu;
+                    if (zar < 70) return HavaDurumu.Gunesli;
+                    if (zar < 86) return HavaDurumu.Ruzgarli;
+                    if (zar < 94) return HavaDurumu.Sisli;
+                    return HavaDurumu.Firtinali;
+                case Mevsim.Yaz:
+                    // Yaz: çoğunlukla güneşli ve sıcak
+                    if (zar < 64) return HavaDurumu.Gunesli;
+                    if (zar < 79) return HavaDurumu.Ruzgarli;
+                    if (zar < 89) return HavaDurumu.Yagmurlu;
+                    if (zar < 95) return HavaDurumu.Sisli;
+                    return HavaDurumu.Firtinali;
+                case Mevsim.Sonbahar:
+                default:
+                    // Sonbahar: yağmurlu, rüzgarlı ve sisli ağırlıklı
+                    if (zar < 32) return HavaDurumu.Yagmurlu;
+                    if (zar < 58) return HavaDurumu.Ruzgarli;
+                    if (zar < 78) return HavaDurumu.Sisli;
+                    if (zar < 92) return HavaDurumu.Gunesli;
+                    return HavaDurumu.Firtinali;
+            }
+        }
+
+        private int SicaklikHesapla()
+        {
+            int baz = AyBazSicaklik[Math.Max(0, Math.Min(11, TakvimTarihi.Month - 1))];
+            int havaFarki = 0;
+            switch (MevcutHava)
+            {
+                case HavaDurumu.Gunesli: havaFarki = 3; break;
+                case HavaDurumu.Ruzgarli: havaFarki = -1; break;
+                case HavaDurumu.Yagmurlu: havaFarki = -2; break;
+                case HavaDurumu.Sisli: havaFarki = -1; break;
+                case HavaDurumu.Firtinali: havaFarki = -3; break;
+                case HavaDurumu.Karli: havaFarki = -6; break;
+            }
+
+            int saatFarki = -4;
+            if (Saat >= 12 && Saat <= 16) saatFarki = 3;
+            else if (Saat >= 9 && Saat <= 18) saatFarki = 1;
+            else if (Saat >= 6 && Saat <= 20) saatFarki = -1;
+
+            int sonuc = baz + havaFarki + saatFarki;
+            if (MevcutHava == HavaDurumu.Karli && sonuc > 1) sonuc = 1;
+            return sonuc;
         }
 
         private void GunZamaniniSaateGoreGuncelle()
@@ -1020,6 +1116,7 @@ namespace EcoGuard.Engine
         {
             MevcutGunZamani = yeniZaman;
             SaatiGunZamaninaEsitle(yeniZaman);
+            SicaklikC = SicaklikHesapla();
         }
 
         public void SonrakiGunZamaninaGec()
@@ -1028,6 +1125,39 @@ namespace EcoGuard.Engine
             else if (MevcutGunZamani == GunZamani.Aksam) MevcutGunZamani = GunZamani.Gece;
             else MevcutGunZamani = GunZamani.Gunduz;
             SaatiGunZamaninaEsitle(MevcutGunZamani);
+            SicaklikC = SicaklikHesapla();
+        }
+
+        /// <summary>
+        /// Geliştirici zaman atlama aracı: şehrin takvim tarihini, saatini, mevsimini ve isteğe bağlı
+        /// olarak hava durumunu anında değiştirir.
+        /// </summary>
+        public void ZamanaAtla(DateTime hedefTarih, int saat, int dakika, bool ozelHavaKullan, HavaDurumu ozelHava)
+        {
+            DateTime yeniTarih = hedefTarih.Date;
+            int gunFarki = (yeniTarih - TakvimTarihi.Date).Days;
+
+            TakvimTarihi = yeniTarih;
+            int yeniGun = Gun + gunFarki;
+            if (yeniGun < 1) yeniGun = 1;
+            Gun = yeniGun;
+
+            if (saat < 0) saat = 0;
+            if (saat > 23) saat = 23;
+            if (dakika < 0) dakika = 0;
+            if (dakika > 59) dakika = 59;
+            Saat = saat;
+            Dakika = dakika;
+            dakikaBirikim = 0.0;
+
+            MevcutMevsim = AyToMevsim(TakvimTarihi.Month);
+            MevcutHava = ozelHavaKullan ? ozelHava : MevsimeGoreHavaSec(MevcutMevsim);
+            GunZamaniniSaateGoreGuncelle();
+            SicaklikC = SicaklikHesapla();
+
+            GunlugeYaz(string.Format("[ZAMAN ATLAMA] {0} · {1:00}:{2:00} ({3} / {4} · {5}°C)",
+                TarihMetni, Saat, Dakika, MevcutMevsim, MevcutHava, SicaklikC));
+            MetrikleriGuncelle(false);
         }
 
         public string YolInsaEt(int satir, int sutun, bool ciftSeritMi)
@@ -1404,14 +1534,16 @@ namespace EcoGuard.Engine
         {
             Tur++;
             Gun++;
+            TakvimTarihi = TakvimTarihi.AddDays(1);
             baskan.GorevTuru = Tur;
 
-            MevcutMevsim = (Mevsim)(((Tur - 1) / 4) % 4);
-            MevcutHava = (HavaDurumu)rnd.Next(0, 5);
+            MevcutMevsim = AyToMevsim(TakvimTarihi.Month);
+            MevcutHava = MevsimeGoreHavaSec(MevcutMevsim);
             if (gunZamaniniIlerlet)
             {
                 SonrakiGunZamaninaGec();
             }
+            SicaklikC = SicaklikHesapla();
 
             double turGelir = 0;
             double turBakim = 0;
@@ -1458,8 +1590,8 @@ namespace EcoGuard.Engine
             if (Mutluluk > 100) Mutluluk = 100;
 
             StringBuilder ozet = new StringBuilder();
-            ozet.AppendFormat("Gün {0} ({1} / {2}) — Net Bütçe: {3:+0;-0;0} EcoTL",
-                Gun, MevcutMevsim, MevcutHava, netKazanc);
+            ozet.AppendFormat("{0} ({1} / {2} · {3}°C) — Net Bütçe: {4:+0;-0;0} EcoTL",
+                TarihMetni, MevcutMevsim, MevcutHava, SicaklikC, netKazanc);
             GunlugeYaz(ozet.ToString());
 
             double olayIhtimali = (Zorluk == OyunZorlugu.Zor) ? 0.58 : (Zorluk == OyunZorlugu.Normal ? 0.45 : 0.32);
@@ -1585,6 +1717,8 @@ namespace EcoGuard.Engine
                     GunesVerimiYuzde = 36; RuzgarVerimiYuzde = 34; yagisSuCarpani = 1.05; break;
                 case HavaDurumu.Firtinali:
                     GunesVerimiYuzde = 28; RuzgarVerimiYuzde = 88; yagisSuCarpani = 1.22; break;
+                case HavaDurumu.Karli:
+                    GunesVerimiYuzde = 24; RuzgarVerimiYuzde = 72; yagisSuCarpani = 1.15; break;
             }
 
             double dogalEnerjiVerimi = (GunesVerimiYuzde * 0.60 + RuzgarVerimiYuzde * 0.40) / 100.0;
@@ -1669,7 +1803,9 @@ namespace EcoGuard.Engine
             else if (GunesVerimiYuzde < 45)
             {
                 KaynakUyariSeviyesi = 1;
-                AnlikKaynakBildirimi = "BİLDİRİM: Bulutlu/sisli hava nedeniyle güneş verimi düşük, şebeke yedekten besleniyor.";
+                AnlikKaynakBildirimi = (MevcutHava == HavaDurumu.Karli)
+                    ? string.Format("KAR YAĞIŞI ({0}°C): Güneş verimi düşük, rüzgar ve şebeke devrede.", SicaklikC)
+                    : "BİLDİRİM: Bulutlu/sisli hava nedeniyle güneş verimi düşük, şebeke yedekten besleniyor.";
             }
             else
             {
@@ -1883,6 +2019,11 @@ namespace EcoGuard.Engine
                 Saat,
                 Dakika,
                 OyunHizi));
+            sb.AppendLine(string.Format("TARIH|{0}|{1}|{2}|{3}",
+                TakvimTarihi.Year,
+                TakvimTarihi.Month,
+                TakvimTarihi.Day,
+                SicaklikC));
             sb.AppendLine(string.Format("COGRAFYA|{0}|{1}|{2}|{3}|{4}",
                 HaritaTohmu,
                 KuzeyDenizMi ? 1 : 0,
@@ -1949,6 +2090,7 @@ namespace EcoGuard.Engine
             string sehirAdi = "EcoGuard";
             OyunZorlugu zorluk = OyunZorlugu.Normal;
             SehirMotoru motor = null;
+            bool tarihYuklendi = false;
 
             foreach (string hamSatir in satirlar)
             {
@@ -1972,7 +2114,15 @@ namespace EcoGuard.Engine
                     motor.dakikaBirikim = 0.0;
                     motor.baskan.GorevTuru = motor.Tur;
                     motor.MevcutMevsim = (Mevsim)int.Parse(p[3]);
-                    motor.MevcutHava = (HavaDurumu)int.Parse(p[4]);
+                    int havaKodu = int.Parse(p[4]);
+                    if (Enum.IsDefined(typeof(HavaDurumu), havaKodu))
+                    {
+                        motor.MevcutHava = (HavaDurumu)havaKodu;
+                    }
+                    else
+                    {
+                        motor.MevcutHava = HavaDurumu.Gunesli;
+                    }
                     motor.MevcutGunZamani = (GunZamani)int.Parse(p[5]);
                     motor.SebekeSeviyesi = int.Parse(p[6]);
                     double kayitButce = double.Parse(p[7], System.Globalization.CultureInfo.InvariantCulture);
@@ -1992,6 +2142,25 @@ namespace EcoGuard.Engine
                     if (int.TryParse(p[4], out yuklenenHiz)) motor.OyunHiziAyarla(yuklenenHiz);
                     motor.dakikaBirikim = 0.0;
                     motor.GunZamaniniSaateGoreGuncelle();
+                }
+                else if (motor != null && p[0] == "TARIH" && p.Length >= 4)
+                {
+                    int yil, ay, gun;
+                    if (int.TryParse(p[1], out yil) && int.TryParse(p[2], out ay) && int.TryParse(p[3], out gun)
+                        && yil >= 1900 && yil <= 9999 && ay >= 1 && ay <= 12)
+                    {
+                        int maksGun = DateTime.DaysInMonth(yil, ay);
+                        if (gun < 1) gun = 1;
+                        if (gun > maksGun) gun = maksGun;
+                        motor.TakvimTarihi = new DateTime(yil, ay, gun);
+                        motor.MevcutMevsim = AyToMevsim(ay);
+                        tarihYuklendi = true;
+                        int kayitSicaklik;
+                        if (p.Length >= 5 && int.TryParse(p[4], out kayitSicaklik))
+                            motor.SicaklikC = kayitSicaklik;
+                        else
+                            motor.SicaklikC = motor.SicaklikHesapla();
+                    }
                 }
                 else if (motor != null && p[0] == "COGRAFYA" && p.Length >= 6)
                 {
@@ -2085,6 +2254,13 @@ namespace EcoGuard.Engine
             if (motor == null)
             {
                 throw new InvalidDataException("Kayıt dosyasında şehir durumu bulunamadı.");
+            }
+
+            if (!tarihYuklendi)
+            {
+                motor.TakvimTarihi = new DateTime(2026, 3, 1).AddDays(Math.Max(0, motor.Gun - 1));
+                motor.MevcutMevsim = AyToMevsim(motor.TakvimTarihi.Month);
+                motor.SicaklikC = motor.SicaklikHesapla();
             }
 
             motor.GunlugeYaz("Kayıtlı şehir başarıyla yüklendi: " + Path.GetFileName(dosyaYolu));

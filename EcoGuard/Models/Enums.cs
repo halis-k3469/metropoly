@@ -1,13 +1,14 @@
 namespace EcoGuard.Models
 {
-    // Şehirde her tur değişebilen hava durumu tipleri
+    // Şehirde mevsime bağlı olarak değişebilen hava durumu tipleri
     public enum HavaDurumu
     {
         Gunesli,
         Ruzgarli,
         Yagmurlu,
         Sisli,
-        Firtinali
+        Firtinali,
+        Karli
     }
 
     // Dört mevsim döngüsü

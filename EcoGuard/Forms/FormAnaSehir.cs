@@ -432,6 +432,32 @@ namespace EcoGuard.Forms
             EscMenusunuAc();
         }
 
+        public void GelistiriciZamanHilesiAc()
+        {
+            if (!FormZamanHilesi.YetkiliMi()) return;
+
+            int oncekiHiz = motor.OyunHizi;
+            motor.OyunHiziAyarla(0);
+
+            using (FormZamanHilesi dlg = new FormZamanHilesi(motor))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    motor.ZamanaAtla(
+                        dlg.HedefTarih,
+                        dlg.HedefSaat,
+                        dlg.HedefDakika,
+                        dlg.OzelHavaKullan,
+                        dlg.SeciliHava);
+                }
+            }
+
+            motor.OyunHiziAyarla(oncekiHiz);
+            mevcutOyunHizi = motor.OyunHizi;
+            ArayuzuGuncelle();
+            pnlHarita.Invalidate();
+        }
+
         private void EscMenusunuAc()
         {
             int oncekiHiz = motor.OyunHizi;
@@ -1104,8 +1130,8 @@ namespace EcoGuard.Forms
             lblSehirBaslik.Text = motor.Baskan.SehirAdi.ToUpper() + " (" + motor.Baskan.KullaniciAdi + ")";
             string zamanMetni = motor.MevcutGunZamani == GunZamani.Gunduz ? "Gündüz"
                 : (motor.MevcutGunZamani == GunZamani.Aksam ? "Akşam" : "Gece");
-            lblTurHava.Text = string.Format("Tur {0}  |  {1}  |  Mevsim: {2}  |  Hava: {3}",
-                motor.Tur, zamanMetni, motor.MevcutMevsim, motor.MevcutHava);
+            lblTurHava.Text = string.Format("{0}  |  {1}  |  Mevsim: {2}  |  Hava: {3} ({4}°C)",
+                motor.TarihMetni, zamanMetni, motor.MevcutMevsim, motor.MevcutHava, motor.SicaklikC);
 
             if (btnGunZamani != null)
             {
@@ -1266,9 +1292,9 @@ namespace EcoGuard.Forms
         {
             if (motor.DuraklatildiMi)
             {
-                return motor.ZamanMetni + " · DURAK";
+                return motor.KisaTarihSaatMetni + " · DURAK";
             }
-            return motor.ZamanMetni;
+            return motor.KisaTarihSaatMetni;
         }
 
         private void MisyonListesiniGuncelle()
