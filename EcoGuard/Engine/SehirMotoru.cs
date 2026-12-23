@@ -22,6 +22,7 @@ namespace EcoGuard.Engine
     {
         private const int BIR_DAKIKA_TICK = 666; // 666 * 90ms ≈ 60 saniye (1 dakika)
         private const int IKI_DAKIKA_TICK = 1332; // 1332 * 90ms ≈ 120 saniye (2 dakika)
+        private const double TEMEL_DAKIKA_SANIYE = 12.0; // 1x hızda 1 gerçek sn = 12 oyun dk (1 gün ≈ 120 sn)
 
         private Yapi[,] harita;
         private AraziTipi[,] araziHaritasi;
@@ -35,6 +36,7 @@ namespace EcoGuard.Engine
         private List<string> olayGunlugu;
         private Random rnd;
         private int polisDevriyeTickSayaci;
+        private double dakikaBirikim;
 
         private double[] butceGecmisi;
         private double[] karbonGecmisi;
@@ -43,6 +45,43 @@ namespace EcoGuard.Engine
         private int gecmisSayisi;
 
         public int Tur { get; private set; }
+        public int Gun { get; private set; }
+        public int Saat { get; private set; }
+        public int Dakika { get; private set; }
+        public int OyunHizi { get; private set; }
+        public bool DuraklatildiMi { get { return OyunHizi == 0; } }
+
+        // Her yeni oyunda benzersiz üretilen karasal / kıyılı harita coğrafyası
+        public int HaritaTohmu { get; private set; }
+        public bool KuzeyDenizMi { get; private set; } // r < 0 kenarı
+        public bool GuneyDenizMi { get; private set; } // r >= HARITA_SATIR kenarı
+        public bool BatiDenizMi { get; private set; }  // c < 0 kenarı
+        public bool DoguDenizMi { get; private set; }  // c >= HARITA_SUTUN kenarı
+
+        public int DenizKenarSayisi
+        {
+            get
+            {
+                return (KuzeyDenizMi ? 1 : 0) + (GuneyDenizMi ? 1 : 0)
+                    + (BatiDenizMi ? 1 : 0) + (DoguDenizMi ? 1 : 0);
+            }
+        }
+
+        public string HaritaTipiAdi
+        {
+            get
+            {
+                switch (DenizKenarSayisi)
+                {
+                    case 0: return "Tamamen Karasal";
+                    case 1: return "Tek Kıyı Sahil";
+                    case 2: return "2 Tarafı Deniz";
+                    case 3: return "3 Tarafı Deniz (Yarımada)";
+                    default: return "Ada";
+                }
+            }
+        }
+        public string ZamanMetni { get { return string.Format("Gün {0} · {1:00}:{2:00}", Gun, Saat, Dakika); } }
         public OyunZorlugu Zorluk { get; private set; }
         public Mevsim MevcutMevsim { get; private set; }
         public HavaDurumu MevcutHava { get; private set; }
@@ -100,6 +139,11 @@ namespace EcoGuard.Engine
             this.rnd = new Random();
             this.Zorluk = zorluk;
             this.Tur = 1;
+            this.Gun = 1;
+            this.Saat = 8;
+            this.Dakika = 0;
+            this.OyunHizi = 1;
+            this.dakikaBirikim = 0.0;
             this.MevcutMevsim = Mevsim.Ilkbahar;
             this.MevcutHava = HavaDurumu.Gunesli;
             this.MevcutGunZamani = GunZamani.Gunduz;
@@ -136,10 +180,61 @@ namespace EcoGuard.Engine
             this.KarbonAyakIzi = 14.0;
             this.GuvenlikPuani = 45.0;
 
+            HaritaCografyasiOlustur();
             MisyonlariHazirla();
-            GunlugeYaz(string.Format("Hoş geldiniz Başkan {0}! 20x20 {1} adası hazır. Sağ tık sürükleyerek yol döşeyebilirsiniz.",
-                baskanAdi, sehirAdi));
+            GunlugeYaz(string.Format("Hoş geldiniz Başkan {0}! 20x20 {1} ({2}) hazır. Sağ tık sürükleyerek yol döşeyebilirsiniz.",
+                baskanAdi, sehirAdi, HaritaTipiAdi));
             MetrikleriGuncelle(true);
+        }
+
+        private void HaritaCografyasiOlustur()
+        {
+            HaritaTohmu = rnd.Next(1, 999999);
+            KuzeyDenizMi = false;
+            GuneyDenizMi = false;
+            BatiDenizMi = false;
+            DoguDenizMi = false;
+
+            // 0: Tamamen karasal (%35), 1: Tek kıyı (%25), 2: İki tarafı deniz (%25), 3: Üç tarafı deniz (%15)
+            int zar = rnd.Next(100);
+            int denizSayisi;
+            if (zar < 35) denizSayisi = 0;
+            else if (zar < 60) denizSayisi = 1;
+            else if (zar < 85) denizSayisi = 2;
+            else denizSayisi = 3;
+
+            if (denizSayisi == 1)
+            {
+                DenizKenariAta(rnd.Next(4), true);
+            }
+            else if (denizSayisi == 2)
+            {
+                // Her zaman bitişik 2 kenar (geniş doğal körfez / yarımada köşesi — asla ince şerit oluşmaz)
+                int ilk = rnd.Next(4);
+                int ikinci = (ilk + (rnd.Next(2) == 0 ? 1 : 3)) % 4;
+                DenizKenariAta(ilk, true);
+                DenizKenariAta(ikinci, true);
+            }
+            else if (denizSayisi == 3)
+            {
+                // 3 tarafı deniz, 1 tarafı anakaraya bağlı yarımada
+                int karaKenar = rnd.Next(4);
+                for (int i = 0; i < 4; i++)
+                {
+                    if (i != karaKenar) DenizKenariAta(i, true);
+                }
+            }
+        }
+
+        private void DenizKenariAta(int indeks, bool denizMi)
+        {
+            switch (indeks)
+            {
+                case 0: KuzeyDenizMi = denizMi; break;
+                case 1: DoguDenizMi = denizMi; break;
+                case 2: GuneyDenizMi = denizMi; break;
+                case 3: BatiDenizMi = denizMi; break;
+            }
         }
 
         private void MisyonlariHazirla()
@@ -272,6 +367,7 @@ namespace EcoGuard.Engine
         /// </summary>
         public bool GorevAraclariniGuncelle(float deltaTime)
         {
+            if (OyunHizi == 0) return false;
             bool durumDegisti = false;
             foreach (GorevAraci arac in gorevAraclari)
             {
@@ -291,6 +387,7 @@ namespace EcoGuard.Engine
 
         public bool AracVeAcilDurumlariGuncelle(int animasyonAdimi)
         {
+            if (OyunHizi == 0) return false;
             bool durumDegisti = false;
 
             // 1) 1 Dakikada Bir (666 * 90ms ≈ 60 sn) Polis Devriyesi
@@ -756,9 +853,97 @@ namespace EcoGuard.Engine
             return HaritaYolBaglantisiVarMi(y.Satir, y.Sutun);
         }
 
+        public void OyunHiziAyarla(int hiz)
+        {
+            if (hiz < 0) hiz = 0;
+            if (hiz > 3) hiz = 3;
+            OyunHizi = hiz;
+        }
+
+        public bool GercekZamanliGuncelle(double deltaSaniye)
+        {
+            bool gunDegisti;
+            return GercekZamanliGuncelle(deltaSaniye, out gunDegisti);
+        }
+
+        public bool GercekZamanliGuncelle(double deltaSaniye, out bool gunDegisti)
+        {
+            gunDegisti = false;
+            if (double.IsNaN(deltaSaniye) || double.IsInfinity(deltaSaniye) || deltaSaniye <= 0.0)
+            {
+                return false;
+            }
+            if (deltaSaniye > 0.25)
+            {
+                deltaSaniye = 0.25;
+            }
+            if (OyunHizi <= 0)
+            {
+                return false;
+            }
+
+            int oncekiGun = Gun;
+            int oncekiSaat = Saat;
+            int oncekiDakika = Dakika;
+
+            dakikaBirikim += deltaSaniye * TEMEL_DAKIKA_SANIYE * OyunHizi;
+            int eklenecekDakika = (int)dakikaBirikim;
+            if (eklenecekDakika <= 0)
+            {
+                return false;
+            }
+            dakikaBirikim -= eklenecekDakika;
+
+            int toplamDakika = Dakika + eklenecekDakika;
+            int saatArtisi = toplamDakika / 60;
+            Dakika = toplamDakika % 60;
+            Saat += saatArtisi;
+
+            int gecenGun = 0;
+            if (Saat >= 24)
+            {
+                gecenGun = Saat / 24;
+                Saat = Saat % 24;
+            }
+
+            for (int i = 0; i < gecenGun; i++)
+            {
+                GunlukDonguyuCalistir(false);
+                gunDegisti = true;
+            }
+
+            if (Saat != oncekiSaat || gunDegisti)
+            {
+                GunZamaniniSaateGoreGuncelle();
+                if (!gunDegisti)
+                {
+                    MetrikleriGuncelle(false);
+                }
+            }
+
+            return (Gun != oncekiGun) || (Saat != oncekiSaat) || (Dakika != oncekiDakika);
+        }
+
+        private void GunZamaniniSaateGoreGuncelle()
+        {
+            if (Saat >= 6 && Saat <= 17) MevcutGunZamani = GunZamani.Gunduz;
+            else if (Saat >= 18 && Saat <= 20) MevcutGunZamani = GunZamani.Aksam;
+            else MevcutGunZamani = GunZamani.Gece;
+        }
+
+        private void SaatiGunZamaninaEsitle(GunZamani zaman)
+        {
+            if (zaman == GunZamani.Gunduz) Saat = 8;
+            else if (zaman == GunZamani.Aksam) Saat = 19;
+            else Saat = 22;
+            Dakika = 0;
+            dakikaBirikim = 0.0;
+        }
+
         public void GunZamaniDegistir(GunZamani yeniZaman)
         {
             MevcutGunZamani = yeniZaman;
+            SaatiGunZamaninaEsitle(yeniZaman);
         }
 
         public void SonrakiGunZamaninaGec()
@@ -766,6 +951,7 @@ namespace EcoGuard.Engine
             if (MevcutGunZamani == GunZamani.Gunduz) MevcutGunZamani = GunZamani.Aksam;
             else if (MevcutGunZamani == GunZamani.Aksam) MevcutGunZamani = GunZamani.Gece;
             else MevcutGunZamani = GunZamani.Gunduz;
+            SaatiGunZamaninaEsitle(MevcutGunZamani);
         }
 
         public string YolInsaEt(int satir, int sutun, bool ciftSeritMi)
@@ -863,6 +1049,7 @@ namespace EcoGuard.Engine
         {
             bool aktifInsaatVar = false;
             tamamlananOldu = false;
+            if (OyunHizi == 0) return false;
 
             for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
             {
@@ -1115,12 +1302,21 @@ namespace EcoGuard.Engine
 
         public string TurIlerlet()
         {
+            return GunlukDonguyuCalistir(true);
+        }
+
+        private string GunlukDonguyuCalistir(bool gunZamaniniIlerlet)
+        {
             Tur++;
+            Gun++;
             baskan.GorevTuru = Tur;
 
             MevcutMevsim = (Mevsim)(((Tur - 1) / 4) % 4);
             MevcutHava = (HavaDurumu)rnd.Next(0, 5);
-            SonrakiGunZamaninaGec();
+            if (gunZamaniniIlerlet)
+            {
+                SonrakiGunZamaninaGec();
+            }
 
             double turGelir = 0;
             double turBakim = 0;
@@ -1167,8 +1363,8 @@ namespace EcoGuard.Engine
             if (Mutluluk > 100) Mutluluk = 100;
 
             StringBuilder ozet = new StringBuilder();
-            ozet.AppendFormat("Tur {0} ({1} / {2}) — Net Bütçe: {3:+0;-0;0} EcoTL",
-                Tur, MevcutMevsim, MevcutHava, netKazanc);
+            ozet.AppendFormat("Gün {0} ({1} / {2}) — Net Bütçe: {3:+0;-0;0} EcoTL",
+                Gun, MevcutMevsim, MevcutHava, netKazanc);
             GunlugeYaz(ozet.ToString());
 
             double olayIhtimali = (Zorluk == OyunZorlugu.Zor) ? 0.58 : (Zorluk == OyunZorlugu.Normal ? 0.45 : 0.32);
@@ -1586,6 +1782,17 @@ namespace EcoGuard.Engine
                 Butce.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 KarbonAyakIzi.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Mutluluk.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            sb.AppendLine(string.Format("ZAMAN|{0}|{1}|{2}|{3}",
+                Gun,
+                Saat,
+                Dakika,
+                OyunHizi));
+            sb.AppendLine(string.Format("COGRAFYA|{0}|{1}|{2}|{3}|{4}",
+                HaritaTohmu,
+                KuzeyDenizMi ? 1 : 0,
+                GuneyDenizMi ? 1 : 0,
+                BatiDenizMi ? 1 : 0,
+                DoguDenizMi ? 1 : 0));
 
             for (int r = 0; r < Sabitler.HARITA_SATIR; r++)
             {
@@ -1658,6 +1865,11 @@ namespace EcoGuard.Engine
                     zorluk = (OyunZorlugu)int.Parse(p[2]);
                     motor = new SehirMotoru(kullanici, sehirAdi, zorluk);
                     motor.Tur = int.Parse(p[1]);
+                    motor.Gun = motor.Tur;
+                    motor.Saat = 8;
+                    motor.Dakika = 0;
+                    motor.OyunHizi = 1;
+                    motor.dakikaBirikim = 0.0;
                     motor.baskan.GorevTuru = motor.Tur;
                     motor.MevcutMevsim = (Mevsim)int.Parse(p[3]);
                     motor.MevcutHava = (HavaDurumu)int.Parse(p[4]);
@@ -1667,6 +1879,28 @@ namespace EcoGuard.Engine
                     motor.hazine = new HazineHesabi(kayitButce);
                     motor.KarbonAyakIzi = double.Parse(p[8], System.Globalization.CultureInfo.InvariantCulture);
                     motor.Mutluluk = double.Parse(p[9], System.Globalization.CultureInfo.InvariantCulture);
+                }
+                else if (motor != null && p[0] == "ZAMAN" && p.Length >= 5)
+                {
+                    int yuklenenGun;
+                    int yuklenenSaat;
+                    int yuklenenDakika;
+                    int yuklenenHiz;
+                    if (int.TryParse(p[1], out yuklenenGun) && yuklenenGun >= 1) motor.Gun = yuklenenGun;
+                    if (int.TryParse(p[2], out yuklenenSaat) && yuklenenSaat >= 0 && yuklenenSaat <= 23) motor.Saat = yuklenenSaat;
+                    if (int.TryParse(p[3], out yuklenenDakika) && yuklenenDakika >= 0 && yuklenenDakika <= 59) motor.Dakika = yuklenenDakika;
+                    if (int.TryParse(p[4], out yuklenenHiz)) motor.OyunHiziAyarla(yuklenenHiz);
+                    motor.dakikaBirikim = 0.0;
+                    motor.GunZamaniniSaateGoreGuncelle();
+                }
+                else if (motor != null && p[0] == "COGRAFYA" && p.Length >= 6)
+                {
+                    int yuklenenTohum;
+                    if (int.TryParse(p[1], out yuklenenTohum)) motor.HaritaTohmu = yuklenenTohum;
+                    motor.KuzeyDenizMi = (p[2] == "1");
+                    motor.GuneyDenizMi = (p[3] == "1");
+                    motor.BatiDenizMi = (p[4] == "1");
+                    motor.DoguDenizMi = (p[5] == "1");
                 }
                 else if (motor != null && p[0] == "ARAZI" && p.Length >= 4)
                 {
