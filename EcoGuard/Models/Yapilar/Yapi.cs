@@ -48,6 +48,34 @@ namespace EcoGuard.Models.Yapilar
         public int BoyutSutun { get; protected set; }
         public double InsaMaliyeti { get; protected set; }
 
+        /// <summary>
+        /// TheoTown tarzı dinamik parsel boyutlandırma: binanın taban boyutunu
+        /// oluşturulduğu parselin ölçülerine göre ayarlar.
+        /// </summary>
+        public void BoyutAyarla(int boyutSatir, int boyutSutun)
+        {
+            BoyutSatir = Math.Max(1, Math.Min(8, boyutSatir));
+            BoyutSutun = Math.Max(1, Math.Min(8, boyutSutun));
+        }
+
+        /// <summary>
+        /// Binayı çizilen parselin ölçüsüne göre yeniden boyutlandırır ve inşa/bakım maliyetini
+        /// parsel alanı oranında yumuşakça ölçekler.
+        /// </summary>
+        public void BoyutVeMaliyetAyarla(int boyutSatir, int boyutSutun)
+        {
+            int eskiAlan = Math.Max(1, BoyutSatir * BoyutSutun);
+            BoyutAyarla(boyutSatir, boyutSutun);
+            int yeniAlan = Math.Max(1, BoyutSatir * BoyutSutun);
+            if (yeniAlan == eskiAlan) return;
+
+            double oran = (double)yeniAlan / eskiAlan;
+            double yumusakOran = 1.0 + (oran - 1.0) * 0.65;
+            if (yumusakOran < 0.5) yumusakOran = 0.5;
+            InsaMaliyeti = Math.Round(InsaMaliyeti * yumusakOran, 0);
+            BakimMaliyeti = Math.Round(BakimMaliyeti * yumusakOran, 0);
+        }
+
         public bool AnaHucreMi(int r, int c)
         {
             return r == Satir && c == Sutun;

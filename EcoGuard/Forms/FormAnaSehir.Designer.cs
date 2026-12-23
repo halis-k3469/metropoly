@@ -749,7 +749,7 @@ namespace EcoGuard.Forms
             this.Controls.Add(this.pnlSolInsa);
             this.Controls.Add(this.pnlKaynakCubugu);
             this.Controls.Add(this.pnlUstHud);
-            this.MinimumSize = new System.Drawing.Size(1200, 720);
+            this.MinimumSize = new System.Drawing.Size(640, 420);
             this.Name = "FormAnaSehir";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "METROPOLY — 3D İzometrik Eko-Şehir ve Güvenlik Simülasyonu";

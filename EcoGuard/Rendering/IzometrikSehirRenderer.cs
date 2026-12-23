@@ -86,6 +86,21 @@ namespace EcoGuard.Rendering
         private readonly ChunkSahneOnbellek chunkOnbellek = new ChunkSahneOnbellek();
         private readonly OverlayRenderer overlayRenderer = new OverlayRenderer();
         public VeriKatmani AktifVeriKatmani { get; set; }
+        private bool parselOnizlemeAktif;
+        private int parselOnizR0, parselOnizC0, parselOnizR1, parselOnizC1;
+        private BolgeTipi parselOnizTip = BolgeTipi.Yok;
+        private bool parselOnizUygun = true;
+
+        public void ParselOnizlemeAyarla(bool aktif, int r0, int c0, int r1, int c1, BolgeTipi tip, bool uygun = true)
+        {
+            parselOnizlemeAktif = aktif;
+            parselOnizR0 = r0;
+            parselOnizC0 = c0;
+            parselOnizR1 = r1;
+            parselOnizC1 = c1;
+            parselOnizTip = tip;
+            parselOnizUygun = uygun;
+        }
         private float statikCacheOlcek = -1f;
         private float statikCachePanX;
         private float statikCachePanY;
@@ -1192,14 +1207,12 @@ namespace EcoGuard.Rendering
 
         public void HaritayiDondur(int yonFarki)
         {
-            hedefKameraAcisi += yonFarki * (float)(Math.PI * 0.5);
+            // Tek sabit izometrik perspektif: kamera döndürme devre dışı.
         }
 
         public void KamerayiDondurRadyan(float deltaRadyan)
         {
-            hedefKameraAcisi += deltaRadyan;
-            kameraAcisi += (hedefKameraAcisi - kameraAcisi) * 0.75f;
-            CamTrigGuncelle();
+            // Tek sabit izometrik perspektif: kamera döndürme devre dışı.
         }
 
         public bool KamerayiGuncelle(float deltaTime)
@@ -1954,7 +1967,7 @@ namespace EcoGuard.Rendering
             }
 
             // İmleç altında seçili binanın GERÇEK çoklu-kare (1x1, 2x1, 2x2, 3x2, 3x3) önizlemesi!
-            if (fareSatir >= 0 && fareSutun >= 0 && fareSatir < n && fareSutun < n)
+            if (!parselOnizlemeAktif && fareSatir >= 0 && fareSutun >= 0 && fareSatir < n && fareSutun < n)
             {
                 if (insaModuAktif && !string.IsNullOrEmpty(aktifInsaTuru))
                 {
@@ -2216,6 +2229,12 @@ namespace EcoGuard.Rendering
             if (motor.Bolgeleme != null)
             {
                 BolgeParselleriniCiz(g, w, h, motor, n, kokX, kokY);
+            }
+
+            // 4c-2) Sağ tık basılı sürükleme sırasında aktif dikdörtgen parsel önizlemesi
+            if (parselOnizlemeAktif)
+            {
+                ParselSuruklemeOnizlemeCiz(g, n, kokX, kokY);
             }
 
             // 4d) Veri katmanı (Su / Kirlilik / Arazi Değeri / Trafik / Güvenlik ısı haritası)
@@ -3430,10 +3449,62 @@ namespace EcoGuard.Rendering
             Bitmap bmp = BinaSpriteGetir(anahtar);
             if (bmp == null) return false;
 
+            // Büyük/uzun dinamik parsellerde (ör. 3x2, 4x2, 3x3 EV/APARTMAN) tek PNG'yi orantısız sündürmek yerine
+            // parsel tabanını net bir kaldırım/avlu altlığıyla çiz ve sprite'ı gerçek oranını koruyarak
+            // parselin hücrelerine düzgün yerleştir (TheoTown tarzı dinamik blok dolumu)!
+            bool buyukParsel = (y.BoyutSatir >= 2 && y.BoyutSutun >= 2 && anahtar == "ev")
+                || (y.BoyutSatir >= 3 || y.BoyutSutun >= 3);
+
             PointF k0 = IzometrikNokta(gr, gc, 0f, kokX, kokY);
             PointF k1 = IzometrikNokta(gr, gc + y.BoyutSutun, 0f, kokX, kokY);
             PointF k2 = IzometrikNokta(gr + y.BoyutSatir, gc + y.BoyutSutun, 0f, kokX, kokY);
             PointF k3 = IzometrikNokta(gr + y.BoyutSatir, gc, 0f, kokX, kokY);
+
+            if (buyukParsel)
+            {
+                PointF[] parselTaban = new PointF[] { k0, k1, k2, k3 };
+                using (SolidBrush zemin = new SolidBrush(Color.FromArgb(220, 178, 192, 168)))
+                using (Pen kenar = new Pen(Color.FromArgb(210, 100, 116, 139), Math.Max(1.0f, 1.4f * Zoom)))
+                {
+                    g.FillPolygon(zemin, parselTaban);
+                    g.DrawPolygon(kenar, parselTaban);
+                }
+
+                // Hücre adımını bina türüne göre seç: ev=1x1, apartman/gökdelen=2x2
+                int adimR = (anahtar == "ev") ? 1 : Math.Min(2, y.BoyutSatir);
+                int adimC = (anahtar == "ev") ? 1 : Math.Min(2, y.BoyutSutun);
+
+                InterpolationMode eskiI = g.InterpolationMode;
+                PixelOffsetMode eskiP = g.PixelOffsetMode;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                float oranS = (float)bmp.Height / bmp.Width;
+                float seviyeS = 1f + Math.Max(0, y.Seviye - 1) * 0.06f;
+
+                for (int dr = 0; dr < y.BoyutSatir; dr += adimR)
+                {
+                    for (int dc = 0; dc < y.BoyutSutun; dc += adimC)
+                    {
+                        int hR = Math.Min(adimR, y.BoyutSatir - dr);
+                        int hC = Math.Min(adimC, y.BoyutSutun - dc);
+                        PointF a0 = IzometrikNokta(gr + dr, gc + dc, 0f, kokX, kokY);
+                        PointF a1 = IzometrikNokta(gr + dr, gc + dc + hC, 0f, kokX, kokY);
+                        PointF a2 = IzometrikNokta(gr + dr + hR, gc + dc + hC, 0f, kokX, kokY);
+                        PointF a3 = IzometrikNokta(gr + dr + hR, gc + dc, 0f, kokX, kokY);
+
+                        float aMinX = Math.Min(Math.Min(a0.X, a1.X), Math.Min(a2.X, a3.X));
+                        float aMaxX = Math.Max(Math.Max(a0.X, a1.X), Math.Max(a2.X, a3.X));
+                        float aMaxY = Math.Max(Math.Max(a0.Y, a1.Y), Math.Max(a2.Y, a3.Y));
+                        float hw = (aMaxX - aMinX) * genislikCarpan;
+                        float hh = hw * oranS * seviyeS;
+                        g.DrawImage(bmp, new RectangleF((aMinX + aMaxX - hw) * 0.5f, aMaxY - hh, hw, hh));
+                    }
+                }
+
+                g.InterpolationMode = eskiI;
+                g.PixelOffsetMode = eskiP;
+                return true;
+            }
 
             float minX = Math.Min(Math.Min(k0.X, k1.X), Math.Min(k2.X, k3.X));
             float maxX = Math.Max(Math.Max(k0.X, k1.X), Math.Max(k2.X, k3.X));
@@ -6610,6 +6681,57 @@ namespace EcoGuard.Rendering
             }
         }
 
+        private void ParselSuruklemeOnizlemeCiz(Graphics g, int n, float kokX, float kokY)
+        {
+            int r0 = Math.Max(0, Math.Min(parselOnizR0, parselOnizR1));
+            int r1 = Math.Min(n - 1, Math.Max(parselOnizR0, parselOnizR1));
+            int c0 = Math.Max(0, Math.Min(parselOnizC0, parselOnizC1));
+            int c1 = Math.Min(n - 1, Math.Max(parselOnizC0, parselOnizC1));
+
+            Color dolgu;
+            Color kenar;
+            if (!parselOnizUygun)
+            {
+                dolgu = Color.FromArgb(115, 239, 68, 68);
+                kenar = Color.FromArgb(248, 113, 113);
+            }
+            else if (parselOnizTip == BolgeTipi.Yok)
+            {
+                dolgu = Color.FromArgb(95, 34, 197, 94);
+                kenar = Color.FromArgb(74, 222, 128);
+            }
+            else
+            {
+                dolgu = BolgelemeSistemi.BolgeRengi(parselOnizTip, 115);
+                kenar = BolgelemeSistemi.BolgeRengi(parselOnizTip, 240);
+            }
+
+            PointF[] quad = new PointF[4];
+            float z = SurekliYukseklikGetir((r0 + r1) * 0.5f, (c0 + c1) * 0.5f);
+            quad[0] = IzometrikNokta(r0, c0, z + 0.3f, kokX, kokY);
+            quad[1] = IzometrikNokta(r0, c1 + 1, z + 0.3f, kokX, kokY);
+            quad[2] = IzometrikNokta(r1 + 1, c1 + 1, z + 0.3f, kokX, kokY);
+            quad[3] = IzometrikNokta(r1 + 1, c0, z + 0.3f, kokX, kokY);
+
+            using (SolidBrush sb = new SolidBrush(dolgu))
+            using (Pen pn = new Pen(kenar, 2.2f))
+            {
+                pn.DashStyle = DashStyle.Dash;
+                g.FillPolygon(sb, quad);
+                g.DrawPolygon(pn, quad);
+            }
+
+            PointF orta = new PointF((quad[0].X + quad[2].X) * 0.5f, (quad[0].Y + quad[2].Y) * 0.5f);
+            string etiket = string.Format("{0}×{1}", r1 - r0 + 1, c1 - c0 + 1);
+            using (Font f = new Font("Segoe UI", 9.0f, FontStyle.Bold))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(205, 15, 23, 42)))
+            {
+                SizeF sz = g.MeasureString(etiket, f);
+                g.FillRectangle(bg, orta.X - sz.Width * 0.5f - 5, orta.Y - sz.Height * 0.5f - 2, sz.Width + 10, sz.Height + 4);
+                g.DrawString(etiket, f, Brushes.White, orta.X - sz.Width * 0.5f, orta.Y - sz.Height * 0.5f);
+            }
+        }
+
         private void BolgeParselleriniCiz(Graphics g, int w, int h, SehirMotoru motor, int n, float kokX, float kokY)
         {
             float marj = 60f * Zoom + 32f;
@@ -6676,35 +6798,7 @@ namespace EcoGuard.Rendering
             RectSolDondur = Rectangle.Empty;
             RectSagDondur = Rectangle.Empty;
             RectMiniHarita = Rectangle.Empty;
-
-            // TheoTown tarzı kompakt R/C/I talep barları
-            if (motor.Bolgeleme != null)
-            {
-                Rectangle rciKutu = new Rectangle(w - 178, h - 102, 164, 50);
-                using (SolidBrush bg = new SolidBrush(Color.FromArgb(195, 15, 23, 42)))
-                using (Pen kenar = new Pen(Color.FromArgb(120, 148, 163, 184), 1.0f))
-                using (Font rf = new Font("Segoe UI", 7.2f, FontStyle.Bold))
-                {
-                    g.FillRectangle(bg, rciKutu);
-                    g.DrawRectangle(kenar, rciKutu);
-                    RciTekBarCiz(g, rciKutu.X + 8, rciKutu.Y + 6, "R", motor.Bolgeleme.KonutTalep, Color.FromArgb(34, 197, 94), rf);
-                    RciTekBarCiz(g, rciKutu.X + 8, rciKutu.Y + 20, "C", motor.Bolgeleme.TicaretTalep, Color.FromArgb(59, 130, 246), rf);
-                    RciTekBarCiz(g, rciKutu.X + 8, rciKutu.Y + 34, "I", motor.Bolgeleme.SanayiTalep, Color.FromArgb(245, 158, 11), rf);
-                }
-            }
-
-            RectKameraSifirla = new Rectangle(w - 178, h - 46, 164, 32);
-            using (Brush sifirlaArka = new SolidBrush(Color.FromArgb(195, 15, 39, 46)))
-            using (Pen sifirlaKenar = new Pen(Color.FromArgb(94, 234, 212), 1.2f))
-            using (Font f = new Font("Segoe UI", 8.5F, FontStyle.Bold))
-            using (StringFormat sf = new StringFormat())
-            {
-                sf.Alignment = StringAlignment.Center;
-                sf.LineAlignment = StringAlignment.Center;
-                g.FillRectangle(sifirlaArka, RectKameraSifirla);
-                g.DrawRectangle(sifirlaKenar, RectKameraSifirla);
-                g.DrawString(string.Format("Merkeze Dön (%{0:F0})", Zoom * 100f), f, Brushes.White, RectKameraSifirla, sf);
-            }
+            RectKameraSifirla = Rectangle.Empty;
         }
 
         private static void RciTekBarCiz(Graphics g, int x, int y, string harf, int talep, Color renk, Font font)
