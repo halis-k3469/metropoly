@@ -523,6 +523,7 @@ namespace EcoGuard.Rendering
                 hash = hash * 31 + (int)Math.Round(kameraAcisi * 1000.0);
                 hash = hash * 31 + (int)motor.MevcutHava;
                 hash = hash * 31 + (int)motor.MevcutGunZamani;
+                hash = hash * 31 + (int)OyunAyarlari.Grafik;
                 hash = hash * 31 + motor.HaritaTohmu;
                 hash = hash * 31 + (motor.KuzeyDenizMi ? 1 : 0);
                 hash = hash * 31 + (motor.GuneyDenizMi ? 2 : 0);
@@ -660,9 +661,12 @@ namespace EcoGuard.Rendering
 
             using (Graphics sg = Graphics.FromImage(statikSahneCache))
             {
-                sg.SmoothingMode = SmoothingMode.AntiAlias;
-                sg.PixelOffsetMode = PixelOffsetMode.Default;
-                sg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                GrafikKalitesi gk = OyunAyarlari.Grafik;
+                sg.SmoothingMode = (gk == GrafikKalitesi.Dusuk) ? SmoothingMode.HighSpeed : SmoothingMode.AntiAlias;
+                sg.PixelOffsetMode = (gk == GrafikKalitesi.Yuksek) ? PixelOffsetMode.HighQuality : PixelOffsetMode.Default;
+                sg.TextRenderingHint = (gk == GrafikKalitesi.Dusuk)
+                    ? System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit
+                    : System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
                 float cacheKokX = ekranW * 0.5f + PanX + CACHE_MARJIN;
                 float cacheKokY = ekranH * 0.5f + PanY + CACHE_MARJIN;
@@ -946,9 +950,12 @@ namespace EcoGuard.Rendering
             int seciliSatir, int seciliSutun, int fareSatir, int fareSutun, bool insaModuAktif, string aktifInsaTuru = null)
         {
             KamerayiSinirla();
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            GrafikKalitesi gk = OyunAyarlari.Grafik;
+            g.SmoothingMode = (gk == GrafikKalitesi.Dusuk) ? SmoothingMode.HighSpeed : SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = (gk == GrafikKalitesi.Yuksek) ? PixelOffsetMode.HighQuality : PixelOffsetMode.Default;
+            g.TextRenderingHint = (gk == GrafikKalitesi.Dusuk)
+                ? System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit
+                : System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             aktifGunZamani = motor.MevcutGunZamani;
 
             float kokX = w * 0.5f + PanX;
@@ -2624,9 +2631,16 @@ namespace EcoGuard.Rendering
                 kureDisBuf[i] = new PointF(cx + KureDisX[i] * r, cy + KureDisY[i] * r);
             }
 
-            // Uzak/normal boyutlu kürelerde (ekranda < 12px yarıçap) 8 parçalı hızlı low-poly yelpaze çiz
-            if (r < 12.0f)
+            // Düşük grafikte hızlı tek-ton küre, Orta/Yüksekte gölgeli low-poly küre
+            if (OyunAyarlari.Grafik == GrafikKalitesi.Dusuk || r < 12.0f)
             {
+                if (OyunAyarlari.Grafik == GrafikKalitesi.Dusuk)
+                {
+                    Brush[] dusukFircalar = (palet == LowPolyPembePalet) ? LowPolyPembeFircalar : LowPolyYesilFircalar;
+                    int bi = Math.Max(0, Math.Min(dusukFircalar.Length - 1, 2 + golgeKaymasi));
+                    g.FillPolygon(dusukFircalar[bi], kureDisBuf);
+                    return;
+                }
                 PointF odak = new PointF(cx - r * 0.18f, cy - r * 0.18f);
                 Brush[] fircalar = (palet == LowPolyPembePalet) ? LowPolyPembeFircalar : LowPolyYesilFircalar;
                 for (int i = 0; i < 8; i++)

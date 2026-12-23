@@ -164,12 +164,11 @@ namespace EcoGuard.Forms
             motor.GunlugeYaz(string.Format("[SANAL ÖDEME ONAYLANDI] {0} (+{1:N0} EcoTL) | Kart: {2} | Dekont: {3}",
                 secilen.PaketAdi, secilen.OyunBakiyesiEcoTL, maskeliKart, dekontNo));
 
-            MessageBox.Show(
+            OyunMesaj.Basari(
+                this,
                 string.Format("Sanal Test Ödemesi Onaylandı!\r\n\r\nDekont No: {0}\r\nKart: {1}\r\nPaket: {2}\r\nEklenen Oyun Bakiyesi: +{3:N0} EcoTL\r\nYeni Şehir Bütçesi: {4:N0} EcoTL",
                     dekontNo, maskeliKart, secilen.PaketAdi, secilen.OyunBakiyesiEcoTL, motor.Butce),
-                "EcoPay Sandbox — Onay Dekontu",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+                "EcoPay Sandbox — Onay Dekontu");
 
             this.DialogResult = DialogResult.OK;
             this.Close();

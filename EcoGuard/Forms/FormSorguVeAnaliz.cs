@@ -115,7 +115,7 @@ namespace EcoGuard.Forms
             if (sfd.ShowDialog() == DialogResult.OK)
             {
                 motor.RaporuDosyayaYaz(sfd.FileName);
-                MessageBox.Show("Şehir raporu başarıyla dışa aktarıldı:\r\n" + sfd.FileName, "Rapor Kaydedildi");
+                OyunMesaj.Basari(this, "Şehir raporu başarıyla dışa aktarıldı:\r\n" + sfd.FileName, "Rapor Kaydedildi");
             }
         }
 
